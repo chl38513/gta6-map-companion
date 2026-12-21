@@ -538,7 +538,8 @@ class MapState:
             map_info = json.loads((DATA_DIR / "map_info.json").read_text(encoding="utf-8"))
             lm_blob = json.loads((DATA_DIR / "landmarks.json").read_text(encoding="utf-8"))
             manifest = json.loads((LMV_DIR / "manifest.json").read_text(encoding="utf-8"))
-            lod = json.loads((LMV_DIR / "lod.json").read_text(encoding="utf-8"))
+            lod_path = LMV_DIR / "lod.json"
+            lod = json.loads(lod_path.read_text(encoding="utf-8")) if lod_path.exists() else {"levels": []}
             self.tile_size = float(manifest["tileSize"])
 
             groups = []
@@ -653,14 +654,14 @@ def make_handler(state: MapState):
                     init_html = (
                         "<!DOCTYPE html><html lang='zh-CN'><head><meta charset='utf-8'>"
                         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-                        "<title>GTA 6 本地地图 - 首次初始化</title>"
+                        "<title>GTA VI 本地地图 - 正在启动</title>"
                         "<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;"
                         "background:#14161a;color:#eef1f7;font-family:'Microsoft YaHei',sans-serif;}"
                         ".box{width:420px;max-width:90vw;background:#1b1d23;border:1px solid #323640;border-radius:12px;padding:24px;text-align:center;}"
                         ".sp{width:40px;height:40px;margin:0 auto 16px;border:3px solid rgba(255,255,255,.15);border-top-color:#f0c05a;border-radius:50%;animation:s .8s linear infinite;}"
                         "@keyframes s{to{transform:rotate(360deg)}}h2{margin:0 0 10px;font-size:22px;color:#f0c05a;}p{margin:8px 0;font-size:15px;line-height:1.6;color:#c2c9d8;}</style></head>"
-                        "<body><div class='box'><div class='sp'></div><h2>GTA 6 本地地图首次初始化</h2>"
-                        "<p id='msg'>正在拉取地图点位与矢量底图，请稍候（约 30 秒，仅首次需要联网）...</p>"
+                        "<body><div class='box'><div class='sp'></div><h2>GTA VI 本地地图引擎启动中</h2>"
+                        "<p id='msg'>正在加载本地矢量地图与点位数据，请稍候...</p>"
                         "<p id='err' style='color:#ff7b86;'></p></div>"
                         "<script>async function p(){try{const r=await fetch('/api/init-status');const d=await r.json();"
                         "document.getElementById('msg').textContent=d.message||'初始化中...';"
@@ -1365,12 +1366,13 @@ def _seed_from_bundled() -> None:
     b_lmv = BUNDLED_DATA_DIR / "lmv"
     if b_lmv.exists():
         LMV_DIR.mkdir(parents=True, exist_ok=True)
-        b_man = b_lmv / "manifest.json"
-        if b_man.exists() and not (LMV_DIR / "manifest.json").exists():
-            try:
-                (LMV_DIR / "manifest.json").write_bytes(b_man.read_bytes())
-            except Exception:
-                pass
+        for meta_name in ("manifest.json", "lod.json"):
+            b_meta = b_lmv / meta_name
+            if b_meta.exists() and not (LMV_DIR / meta_name).exists():
+                try:
+                    (LMV_DIR / meta_name).write_bytes(b_meta.read_bytes())
+                except Exception:
+                    pass
         b_z2 = b_lmv / "z2"
         if b_z2.exists() and not (LMV_DIR / "z2").exists():
             try:
@@ -1480,16 +1482,26 @@ def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = T
     state.tile_size = 512.0
     state.z6_cache = {}
 
-    if needs_initial_data():
-        INIT_STATUS.update(ready=False, stage="starting", message="首次启动，准备拉取地图数据...", error=None)
-        threading.Thread(target=ensure_initial_data, args=(state,), daemon=True).start()
-    else:
-        state.reload()
-        INIT_STATUS.update(ready=True, stage="ready", message="就绪", error=None)
-        if not Z6_DIR.exists() or len(list(Z6_DIR.glob("*.bin.gz"))) < 90:
-            threading.Thread(target=_bg_fetch_z6, args=(state,), daemon=True).start()
-
+    # 必须先绑定端口，再在后台线程加载/初始化地图缓存，避免手机端构建 mesh 阻塞端口导致一直卡开屏页
+    INIT_STATUS.update(ready=False, stage="starting", message="正在加载本地地图缓存，即将进入地图...", error=None)
     server = ThreadingHTTPServer((host, port), make_handler(state))
+
+    def _boot_state() -> None:
+        try:
+            if needs_initial_data():
+                INIT_STATUS.update(ready=False, stage="starting", message="首次启动，准备拉取地图数据...", error=None)
+                ensure_initial_data(state)
+            else:
+                INIT_STATUS.update(ready=False, stage="mesh", message="正在构建 WebGL2 矢量缓存，请稍候...", error=None)
+                state.reload()
+                INIT_STATUS.update(ready=True, stage="ready", message="就绪", error=None)
+                if not Z6_DIR.exists() or len(list(Z6_DIR.glob("*.bin.gz"))) < 90:
+                    threading.Thread(target=_bg_fetch_z6, args=(state,), daemon=True).start()
+        except Exception as exc:
+            INIT_STATUS.update(ready=False, stage="error", message="启动加载失败", error=str(exc))
+
+    threading.Thread(target=_boot_state, daemon=True).start()
+
     if not IS_ANDROID:
         _start_udp_discovery_responder(port)
     local_url = f"http://127.0.0.1:{port}"

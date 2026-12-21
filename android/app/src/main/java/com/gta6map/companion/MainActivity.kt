@@ -180,18 +180,51 @@ class MainActivity : AppCompatActivity() {
         )
 
         thread(isDaemon = true) {
-            if (!Python.isStarted()) {
-                Python.start(AndroidPlatform(applicationContext))
-            }
-            val py = Python.getInstance()
-            val entry = py.getModule("android_entry")
-            val url = entry.callAttr("start", filesDir.absolutePath, 8765).toString()
+            try {
+                if (!Python.isStarted()) {
+                    Python.start(AndroidPlatform(applicationContext))
+                }
+                val py = Python.getInstance()
+                val entry = py.getModule("android_entry")
+                val url = entry.callAttr("start", filesDir.absolutePath, 8765).toString()
 
-            waitForServer("$url/api/init-status", 15000)
-            runOnUiThread {
-                webView.loadUrl(url)
+                val ready = waitForServer("$url/api/init-status", 30000)
+                runOnUiThread {
+                    if (ready) {
+                        webView.loadUrl(url)
+                    } else {
+                        showStartupError("本地离线服务启动超时（端口 8765 未响应），请彻底关闭 App 后重试。")
+                    }
+                }
+            } catch (t: Throwable) {
+                val msg = (t.message ?: t.javaClass.simpleName).replace("<", "&lt;").replace(">", "&gt;")
+                runOnUiThread {
+                    showStartupError("本地离线引擎启动异常：<br>$msg")
+                }
             }
         }
+    }
+
+    private fun showStartupError(detailHtml: String) {
+        webView.loadDataWithBaseURL(
+            null,
+            """
+            <!DOCTYPE html><html lang="zh-CN"><head>
+            <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+              body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+                background: #14161a; color: #eceef2; font-family: sans-serif; padding: 24px; }
+              .box { max-width: 92vw; background: #1c1f27; border: 1px solid #3a3f4e; border-radius: 14px; padding: 22px; }
+              h2 { color: #ff7b86; margin: 0 0 12px; font-size: 20px; }
+              p { color: #cbd2e0; font-size: 14px; line-height: 1.6; word-break: break-word; }
+            </style></head><body><div class="box">
+              <h2>启动失败</h2><p>$detailHtml</p>
+            </div></body></html>
+            """.trimIndent(),
+            "text/html",
+            "UTF-8",
+            null
+        )
     }
 
     private fun applySystemBars(cfg: Configuration) {
@@ -230,7 +263,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun waitForServer(healthUrl: String, timeoutMs: Long) {
+    private fun waitForServer(healthUrl: String, timeoutMs: Long): Boolean {
         val start = System.currentTimeMillis()
         while (System.currentTimeMillis() - start < timeoutMs) {
             try {
@@ -241,10 +274,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 val code = conn.responseCode
                 conn.disconnect()
-                if (code in 200..499) return
+                if (code in 200..499) return true
             } catch (_: Exception) {
             }
             Thread.sleep(200)
         }
+        return false
     }
 }

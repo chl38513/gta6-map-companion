@@ -32,8 +32,10 @@ def start(files_dir: str, port: int = 8765) -> str:
 
         import app as map_app
 
+        # start_server 现已先绑定端口再异步构建缓存，同步调用仅耗时 <10ms，确保返回时 127.0.0.1:port 已就绪
+        server = map_app.start_server(host="127.0.0.1", port=port, open_browser=False)
+
         def _serve() -> None:
-            server = map_app.start_server(host="127.0.0.1", port=port, open_browser=False)
             server.serve_forever()
 
         t = threading.Thread(target=_serve, daemon=True)
