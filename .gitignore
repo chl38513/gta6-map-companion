@@ -1,0 +1,23 @@
+# 个人存档、解密密钥与个人进度（切勿提交到公开仓库）
+saves/
+**/keys.json
+data/progress.json
+data/save_report.json
+
+# 运行时拉取/渲染的大型缓存资源（可通过 sync_data.py / download_hq.py / download_trophies.py 重新生成）
+data/lmv/
+data/lmv_z*_mesh.bin
+data/basemap.png
+data/basemap_meta.json
+data/icons/
+data/trophies/
+data/landmarks.json
+data/map_info.json
+data/trophies_meta.json
+
+# 查询输出截图与 Python 缓存
+output/
+__pycache__/
+*.pyc
+*.pyo
+*.tmp

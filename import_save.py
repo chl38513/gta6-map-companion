@@ -1,0 +1,822 @@
+"""
+解析 GTA 6 Xbox 存档（借助 save-garage 引擎），输出完整档案报告（角色金钱/属性、
+武器、载具、服装、奖杯、官方 100% 清单、以及子分类保底总计数 categoryFloors），
+并将可精准定位的已完成点位同步到本地地图进度文件 data/progress.json。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+SAVES_DIR = BASE_DIR / "saves"
+SG_ROOT = Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage"))
+SAVE_GARAGE_ENGINE = SG_ROOT / "engine"
+
+if str(SAVE_GARAGE_ENGINE) not in sys.path:
+    sys.path.insert(0, str(SAVE_GARAGE_ENGINE))
+
+import xboxsave
+import featurelib as fl
+import checklist
+import collectibles2
+import carddata
+import gangs
+import robberies
+import hoops
+import tasks
+import missions
+import activities2
+import fencing
+import money
+import savedit
+import trophydata
+import compendium
+import garage
+import vehicles_compendium
+import wardrobecheck
+import itemcatalog
+
+# 帮派作业点英文名 -> 游民地图点位 ID 精准映射
+GANG_TO_GAMERSKY: dict[str, int] = {
+    "Kingpin Bowling": 915515,
+    "Brooks Boatworks": 915519,
+    "Farm Fix Meth Lab": 915522,
+    "Irons Building Supply": 917893,
+    "Sound4Sound Studio": 917886,
+    "La Perle Trap House": 917885,
+    "Kamar Devon Community Center": 915524,
+    "Saber Shipping Yard": 915526,
+    "Exotic Animals Front": 915529,
+    "Leonida Carrier Warehouse": 917876,
+    "Chatfield Storage & Logistics": 915531,
+    "Gas Station Meth Front": 915533,
+    "Walker Farm": 917894,
+    "Backroom Weed Front": 915532,
+    "Fishing Shacks": 915513,
+    "Palmer Fishing Warehouse": 915520,
+}
+
+# 银行 / 发薪日贷款 / 珠宝店 / 典当行 / 便利店 / 酒行 / 快餐店 -> 游民地图点位 ID
+ROBBERY_TO_GAMERSKY: dict[tuple[str, str | None], int] = {
+    ("Fleeca - Ocean Beach", "small"): 915546,
+    ("Fleeca - Washington Beach", "small"): 915547,
+    ("ShoreFront - Rockridge", "small"): 915539,
+    ("Fleeca - Ocean Beach", "large"): 915553,
+    ("Fleeca - Tequesta", "large"): 915549,
+    ("Cash Flow", None): 915561,
+    ("Payday Loans Store - Rockridge", None): 915662,
+    ("Payday Loans Store - Southside", None): 915562,
+    ("Ayoka Jewelers", None): 915591,
+    ("Blanc & Giroux", None): 915586,
+    ("Brilliant Cuts", None): 915588,
+    ("Covgari", None): 915587,
+    ("Donovan Banks & Co.", None): 915569,
+    ("ICEGEM Diamonds & Watches", None): 915575,
+    ("Legendary Custom Jewelry", None): 915596,
+    ("Plush", None): 915571,
+    ("Richardson Jewelry & Diamonds", None): 915576,
+    ("Rococo Rich", None): 915589,
+    ("Roval Jewelry", None): 915585,
+    ("The Siren's Chest", None): 915564,
+    ("Victoria Lee Jeweler", None): 915568,
+    ("Avery Pawn", None): 915595,
+    ("Buck's Jewelry & Pawn", None): 915582,
+    ("Casa de Empeño", None): 915590,
+    ("Dorado Pawn Shop", None): 915577,
+    ("Down Town Pawn", None): 915723,
+    ("Pawn Stash", None): 915584,
+    ("Vice City Pawn", None): 915583,
+    ("White Sand Jewelry Pawn", None): 915580,
+    ("Dale's Shopwell", None): 914757,
+    ("Globe Oil Food Center - Hamlet", None): 914722,
+    ("Jim's Mini Mart", None): 914717,
+    ("Leonida Truck Stop", None): 914721,
+    ("Three Sheets Liquor", None): 914894,
+    ("Uncle Jack's Liquor - Port Gellhorn", None): 914902,
+    ("Peewees - Rockridge", None): 914794,
+}
+
+SAFEHOUSE_BY_CHAPTER: list[tuple[int, int, str]] = [
+    (1, 915670, "杰森的房子"),
+    (2, 918050, "汽车旅馆"),
+    (3, 918125, "第三章藏身处"),
+    (4, 918378, "第四章藏身点"),
+    (5, 918720, "第五章藏身处"),
+]
+
+DRONE_TO_GAMERSKY: dict[str, int] = {
+    "hamlet": 917936,
+}
+
+CARD_TO_GAMERSKY: dict[tuple[str, str], int] = {
+    ("narcos", "Carl Kasey"): 915742,
+    ("n1n", "Serena (Gold)"): 917220,
+    ("delights", "Vicki"): 917186,
+    ("n1n", "Meghan (Bronze)"): 917216,
+    ("penetrators", "Demario Richardson (Gold)"): 917847,
+    ("joh", "Zaria “RI RI” Luckett (Silver)"): 917168,
+    ("narcos", "Bryson Powers"): 919277,
+    ("manatees", "Ali Zeidan"): 919794,
+    ("flamingos", "Charlie Spears"): 919101,
+    ("narcos", "Kyle Lewicki (Teal)"): 918136,
+    ("wrath", "Robbie Stine (Gold)"): 918784,
+    ("hooker", "Chastity"): 919704,
+    ("eduni", "General Surgeon (Pink)"): 917825,
+}
+
+CHECKLIST_CN: dict[str, str] = {
+    "story": "主线剧情完成度",
+    "optionaltasks": "可选任务/支线完成",
+    "gangs": "帮派作业点清除",
+    "bankjobs": "银行差事全清",
+    "paydayloans": "发薪日贷款差事",
+    "smashngrabs": "珠宝/典当行差事",
+    "stickups": "便利店/小店打劫",
+    "narcotics": "违禁品销赃金额",
+    "jewelry": "珠宝销赃金额",
+    "markedbills": "标记钞票销赃",
+    "vaults": "银行金库攻破",
+    "vehiclesfenced": "载具黑市销赃",
+    "magazines": "杂志/书籍/漫画",
+    "cards": "收藏卡套装",
+    "cardsets": "收藏卡套装集齐",
+    "styles": "造型/手表发现",
+    "meditation": "冥想点完成",
+    "flamingos": "火烈鸟摧毁",
+    "flamingos_or_playlists_1": "火烈鸟摧毁 / 独特歌单 (1)",
+    "flamingos_or_playlists_2": "火烈鸟摧毁 / 独特歌单 (2)",
+    "underwater": "水下发现",
+    "waink": "AI 爽窥扫描",
+    "playlists": "歌单海报",
+    "kenton": "肯顿宝藏套装",
+    "races": "独特竞速赛获胜",
+    "racechallenges": "竞速挑战金牌",
+    "shootingranges": "靶场挑战金牌",
+    "videogames": "街机电子游戏体验",
+    "pool": "台球对手击败",
+    "minigolf": "迷你高尔夫场地体验",
+    "hoops": "篮球框投篮",
+    "drones": "无人机计时赛",
+    "stunts": "特技跳跃",
+    "challenges": "挑战完成",
+    "bret": "布雷特目标牌组",
+    "vehicles": "基础载具图鉴",
+    "weapons": "标准武器图鉴",
+    "animals": "动物图鉴",
+}
+
+EARNING_CN: dict[str, str] = {
+    "earned_buckme": "BuckMe 收入",
+    "earned_tasks": "任务报酬",
+    "earned_robberies": "抢劫所得",
+    "earned_safe": "保险箱搜刮",
+    "earned_till": "收银机搜刮",
+    "earned_pickups": "拾取现金",
+}
+
+SKILL_CN: dict[str, str] = {
+    "overpowers_health": "生命爆发",
+    "overpowers_stamina": "耐力爆发",
+    "overpowers_focus": "专注爆发",
+    "buffs_health": "生命强化",
+    "buffs_stamina": "耐力强化",
+    "buffs_focus": "专注强化",
+    "workouts": "健身训练次数",
+    "meditations": "冥想次数",
+}
+
+WEAPON_KIND_CN: dict[str, str] = {
+    "Assault rifle": "突击步枪",
+    "Carbine rifle": "卡宾步枪",
+    "Civilian revolver": "民用左轮手枪",
+    "Combat PDW SMG": "战斗自卫冲锋枪",
+    "Double shotgun": "双管霰弹枪",
+    "Heavy SMG": "重型冲锋枪",
+    "Hunting sniper rifle": "狩猎狙击步枪",
+    "Hunting tactical rifle": "狩猎战术步枪",
+    "Micro SMG": "微型冲锋枪",
+    "Military pistol": "军用手枪",
+    "Polymer pistol": "聚合物手枪",
+    "Pump-action shotgun": "泵动式霰弹枪",
+    "Pump-action shotgun (short)": "短管泵动霰弹枪",
+    "Semiauto shotgun (short)": "短管半自动霰弹枪",
+    "Short-barrel shotgun": "短管霰弹枪",
+    "Special rifle": "特种步枪",
+    "Sporting tactical rifle": "运动战术步枪",
+}
+
+WEAPON_TYPE_CN: dict[str, str] = {
+    "assault_rifle": "突击步枪",
+    "launcher": "重型发射器",
+    "melee": "近战武器",
+    "pistol": "手枪",
+    "revolver": "左轮手枪",
+    "shotgun": "霰弹枪",
+    "small_game_rifle": "小型猎物步枪",
+    "smg": "冲锋枪",
+    "sniper_rifle": "狙击步枪",
+    "tactical_rifle": "战术步枪",
+    "thrown": "投掷物",
+}
+
+WHERE_CN: dict[str, str] = {
+    "garage": "车库",
+    "storage": "载具仓库",
+    "personal": "个人载具",
+    "pool": "共享池",
+}
+
+WARDROBE_CAT_CN: dict[str, str] = {
+    "shoes": "鞋履",
+    "tops": "上衣",
+    "bottoms": "下装",
+    "glasses": "眼镜",
+    "underwear": "内衣",
+    "hats": "帽子",
+    "jewellery": "珠宝配饰",
+    "other": "其他服饰",
+}
+
+WATCH_BRAND_CN: dict[str, str] = {
+    "crowex": "克劳艾斯 (Crowex)",
+    "novak": "诺瓦克 (Novak)",
+    "blancgiroux": "保龙吉鲁 (Blanc & Giroux)",
+}
+
+TROPHY_CN: dict[str, tuple[str, str]] = {
+    "vice_got_a_price": ("罪恶自有代价！", "获得游戏中的所有其他奖杯。"),
+    "just_like_paradise": ("宛如天堂", "完成开场任务「去钓鱼」。"),
+    "paradise_lost": ("失乐园", "完成主线剧情第 1 章。"),
+    "tits_ass_drug_money": ("酒色财气", "完成主线剧情第 2 章。"),
+    "vice_city_baby": ("罪恶城，宝贝！", "完成主线剧情第 3 章。"),
+    "top_of_the_world_ma": ("世界之巅，老妈", "完成主线剧情第 4 章。"),
+    "you_gotta_know": ("见好就收", "完成最终主线剧情任务。"),
+    "trust": ("信任", "完成任务「早餐奔袭」。"),
+    "break_the_bank": ("大劫银行", "完成「卡特尔大劫案」。"),
+    "family_matters": ("家事", "完成任务「小儿科」。"),
+    "dwnfall": ("陨落", "完成任务「头条人物」。"),
+    "hi_jacked": ("高空劫机", "完成任务「罪恶城机场突袭」。"),
+    "snow_storm": ("暴风雪", "完成任务「野蛮荣耀行动」。"),
+    "a_long_road": ("漫漫长路", "达成 100% 游戏完成度。"),
+    "cunning_stunts": ("绝技大师", "在雷奥奈达完成 250 次独特特技跳跃。"),
+    "master_of_none": ("样样通", "体验地图上每一种娱乐活动至少一局。"),
+    "the_shootist": ("神枪手", "在所有靶场挑战中获得金牌。"),
+    "top_fun": ("顶级乐趣", "在每个顶级乐趣场地赢得一次无人机竞速。"),
+    "earn_cash_not_kudos": ("要钱不要名", "赢得 20 场不同的竞速赛。"),
+    "baited_my_tackle": ("钓竿之争", "在钓鱼挑战中击败卡尔。"),
+    "stick_fiddler": ("摇杆达人", "通关任意一款街机电子游戏。"),
+    "road_to_rehabilitation": ("重获新生之路", "完成安迪的最后一个支线任务。"),
+    "this_was_no_boat_accident": ("这可不是翻船事故", "完成肯顿的最后一个支线任务。"),
+    "the_lone_rider": ("独行骑士", "完成比利的最后一个支线任务。"),
+    "strangers_and_freaks": ("陌生人与怪咖", "完成 8 条陌生人支线任务线。"),
+    "supply_and_demand": ("供需关系", "完成兰迪的最后一个支线任务。"),
+    "spin_on_this": ("转这个看看！", "完成泰隆的最后一个支线任务。"),
+    "positive_mental_attitude": ("积极心态", "在所有冥想点完成冥想。"),
+    "fair_game": ("公平狩猎", "为布雷特猎杀一只独特动物。"),
+    "dont_touch_my_deck": ("别碰我的卡组", "收集并集齐 3 套完整收藏卡。"),
+    "you_wainker": ("AI 爽窥狂人！", "在 100 个不同地点使用 WAiNK 应用扫描。"),
+    "one_last_thing": ("最后一件事", "完成地图上的 50 项挑战。"),
+    "hot_together": ("患难与共", "与搭档一起达到 4 星通缉并共同甩掉警察。"),
+    "retail_therapy": ("购物疗法", "在通缉星级不消失的情况下连续抢劫 3 家商店。"),
+    "whip_it_good": ("座驾收藏家", "驾驶或扫描 100 种不同载具。"),
+    "gunslinger": ("快枪手", "在单次战斗专注时间内连续击杀 5 个目标。"),
+    "catch_me_if_you_can": ("猫鼠游戏", "在机场劫持一架正在起飞的客机。"),
+    "challenging_tank": ("钢铁洪流", "偷走一辆犀牛坦克并投入战斗。"),
+    "sneakthief": ("神偷", "在未触发警报且无目击者的情况下洗劫一家珠宝店。"),
+    "maximum_withdrawal": ("最高额提款", "攻破 5 座银行金库并每次成功逃脱。"),
+    "a_classic_blitz_play": ("经典闪电战", "抢劫一辆运钞车并甩掉追捕。"),
+    "the_goodtime_state": ("欢乐之州", "探索并揭开地图上的全部区域。"),
+    "pest_control": ("除害行动", "打击每一个帮派的至少一处非法作业点。"),
+    "in_the_beginning": ("梦开始的地方…", "在俯瞰大洋海滩的地方点一杯鸡尾酒。"),
+    "capital_offense": ("冲撞展厅", "驾车直接撞穿车行展示窗。"),
+    "lets_go_bowling": ("一起打保龄球吧", "洗劫寇特联帮保龄球馆并成功逃脱。"),
+    "personal_best": ("个人巅峰", "将杰森与露西亚的力量属性均练至满级。"),
+    "actions_speak_louder": ("行动胜于雄辩", "完成 500 次影响犯罪档案的行动。"),
+    "bad_luck_i_guess": ("大概是运气不好", "在第二次尝试时成功完成某项挑战。"),
+    "the_truth_is_out_there": ("真相就在那里", "在雷奥奈达发现一处神秘奇异事件。"),
+    "ten_pin": ("十瓶全倒", "在驾车时用近战攻击击倒一名目标。"),
+    "dime_on_the_dollar": ("洗钱大户", "通过联系人洗白 $250,000 标记钞票。"),
+    "treat_yo_self": ("犒劳自己", "在游戏各商店累计消费 $100,000。"),
+    "little_boxes": ("小小车库", "购买地图上所有车库房产。"),
+    "on_the_spot": ("当场登记", "通过 Scooter Bros 注册 10 辆载具。"),
+}
+
+SG_ART_PICTURES = SG_ROOT / "ui" / "art" / "pictures.js"
+
+
+def _load_art_maps() -> tuple[dict[str, str], dict[str, str]]:
+    w_map: dict[str, str] = {}
+    v_map: dict[str, str] = {}
+    if not SG_ART_PICTURES.exists():
+        return w_map, v_map
+    try:
+        txt = SG_ART_PICTURES.read_text(encoding="utf-8")
+        data = json.loads(txt[txt.index("{") : txt.rindex("}") + 1])
+        for k, arr in (data.get("weapons") or {}).items():
+            if isinstance(arr, list) and len(arr) >= 2:
+                url = f"/api/sg-art/weapons/{arr[1]}"
+                w_map[k.lower()] = url
+                if arr[0]:
+                    w_map[str(arr[0]).lower()] = url
+        for k, arr in (data.get("vehicles") or {}).items():
+            if isinstance(arr, list) and len(arr) >= 2:
+                url = f"/api/sg-art/vehicles/{arr[1]}"
+                v_map[k.lower()] = url
+                if arr[0]:
+                    v_map[str(arr[0]).lower()] = url
+    except Exception:
+        pass
+    return w_map, v_map
+
+
+def find_newest_story_slot(save_folder: Path) -> Path:
+    editable = save_folder / "editable"
+    search_root = editable if editable.exists() else save_folder
+    best_path: Path | None = None
+    best_time = -1
+    for p in search_root.rglob("0000-Save Game Data"):
+        raw = p.read_bytes()
+        det = xboxsave.detect(raw)
+        if det.get("story") and det.get("supported"):
+            t = int(det.get("time") or 0)
+            if t > best_time:
+                best_time = t
+                best_path = p
+    if best_path is None:
+        raise FileNotFoundError(f"未在 {save_folder} 中找到可解密的故事模式存档槽位")
+    return best_path
+
+
+def _extract_profile(jsav: bytes, feat: list[dict[str, Any]], fc: dict[str, Any], ms: dict[str, Any]) -> dict[str, Any]:
+    by_id = {f["id"]: {e["owner"]: e["value"] for e in (f.get("entries") or [])} for f in feat}
+
+    earnings = []
+    for eid, cn in EARNING_CN.items():
+        if eid in by_id:
+            v = by_id[eid]
+            earnings.append({
+                "id": eid,
+                "label": cn,
+                "total": int(v.get(0, 0)),
+                "lucia": int(v.get(1, 0)),
+                "jason": int(v.get(2, 0)),
+            })
+
+    fenced = []
+    for line in (fc.get("lines") or []):
+        bc = line.get("byCharacter") or {}
+        fenced.append({
+            "key": line.get("key"),
+            "label": CHECKLIST_CN.get(line.get("key") or "", line.get("label")),
+            "total": int(line.get("value") or 0),
+            "target": int(line.get("of") or 0),
+            "lucia": int(bc.get("lucia") or 0),
+            "jason": int(bc.get("jason") or 0),
+        })
+
+    skills = []
+    for sid, cn in SKILL_CN.items():
+        if sid in by_id:
+            v = by_id[sid]
+            skills.append({
+                "id": sid,
+                "label": cn,
+                "total": int(v.get(0, 0)),
+                "lucia": int(v.get(1, 0)),
+                "jason": int(v.get(2, 0)),
+            })
+
+    tp = by_id.get("time_played", {})
+    dt = by_id.get("dist_total", {})
+    return {
+        "chapter": int(ms.get("chapter") or 0),
+        "chapters": ms.get("chapters") or [],
+        "playtimeHours": {
+            "total": round(float(tp.get(0, 0)) / 3600000.0, 1),
+            "lucia": round(float(tp.get(1, 0)) / 3600000.0, 1),
+            "jason": round(float(tp.get(2, 0)) / 3600000.0, 1),
+        },
+        "distanceKm": round(float(dt.get(0, 0)) / 1000.0, 1),
+        "vehiclesFencedCount": int(fc.get("vehiclesFencedCount") or 0),
+        "earnings": earnings,
+        "fenced": fenced,
+        "skills": skills,
+    }
+
+
+def _extract_weapons(jsav: bytes, cp: dict[str, Any], w_pics: dict[str, str]) -> dict[str, Any]:
+    inv_txt = savedit.section(jsav, money.SEC_INV)
+    owned_raw = savedit.weapons(inv_txt)
+    inv_owner = {0: "露西亚", 1: "杰森"}
+    owned = []
+    for w in owned_raw:
+        lbl = w.get("label") or w.get("name") or w.get("id") or ""
+        wname = w.get("name") or ""
+        kind_raw = w.get("kind") or ""
+        type_raw = w.get("type") or ""
+        pic = w_pics.get(wname.lower()) or w_pics.get(lbl.lower()) or ""
+        owned.append({
+            "owner": inv_owner.get(w.get("inv"), f"槽位{w.get('inv')}"),
+            "label": lbl,
+            "kind": WEAPON_KIND_CN.get(kind_raw, kind_raw),
+            "type": WEAPON_TYPE_CN.get(type_raw, type_raw),
+            "image": pic,
+        })
+
+    w_type = next((t for t in (cp.get("types") or []) if "weapons" in str(t.get("group") or "") or (t.get("entries") and "weapons" in (t["entries"][0].get("counts") or []))), None)
+    discovered_list = []
+    total_entries = 0
+    if w_type:
+        entries = w_type.get("entries") or []
+        total_entries = len(entries)
+        for e in entries:
+            if e.get("discovered"):
+                discovered_list.append(e.get("label") or e.get("name") or e.get("id"))
+
+    return {
+        "ownedCount": len(owned),
+        "owned": owned,
+        "compendiumDiscovered": len(discovered_list),
+        "compendiumTotal": total_entries,
+        "discoveredNames": sorted(set(discovered_list)),
+    }
+
+
+def _extract_vehicles(jsav: bytes, cp: dict[str, Any], v_pics: dict[str, str]) -> dict[str, Any]:
+    g = garage.read(jsav)
+    owner_cn = {"lucia": "露西亚", "jason": "杰森"}
+    garage_list = []
+    for v in (g.get("vehicles") or []):
+        lbl = v.get("label") or v.get("model") or ""
+        model = str(v.get("model") or "")
+        pic = v_pics.get(lbl.lower()) or v_pics.get(model.lower()) or ""
+        where_raw = v.get("where") or ""
+        stor_raw = v.get("storage") or ""
+        garage_list.append({
+            "label": lbl,
+            "owner": owner_cn.get((v.get("owner") or "").lower(), "共享"),
+            "where": WHERE_CN.get(where_raw, where_raw),
+            "storage": WHERE_CN.get(stor_raw, stor_raw),
+            "modded": bool(v.get("modded")),
+            "tracked": bool(v.get("tracked")),
+            "image": pic,
+        })
+
+    vc = vehicles_compendium.read(jsav)
+    v_type = next((t for t in (cp.get("types") or []) if t.get("entries") and "vehicles" in (t["entries"][0].get("counts") or [])), None)
+    discovered_names = []
+    if v_type:
+        for e in (v_type.get("entries") or []):
+            if e.get("discovered"):
+                discovered_names.append(e.get("label") or e.get("name") or e.get("id"))
+
+    return {
+        "garageCount": len(garage_list),
+        "garage": garage_list,
+        "studiedCount": int(vc.get("studiedVehicles") or 0),
+        "compendiumPercent": round(float(vc.get("percent") or 0.0), 1),
+        "discoveredNames": sorted(set(discovered_names)),
+    }
+
+
+def _extract_wardrobe(jsav: bytes, c2: dict[str, Any]) -> dict[str, Any]:
+    have = wardrobecheck._have(jsav) or {}
+    clothing_meta = {int(e["id"], 16): e for e in itemcatalog.ITEMS if e.get("k") == "clothing"}
+    total_catalog = len(clothing_meta)
+
+    by_char = {}
+    for who in ("lucia", "jason"):
+        ids = have.get(who) or set()
+        owned_clothing = [clothing_meta[i] for i in ids if i in clothing_meta]
+        sub_counts: dict[str, int] = {}
+        for item in owned_clothing:
+            sub = str(item.get("sub") or item.get("cat") or item.get("slot") or "other")
+            sub_cn = WARDROBE_CAT_CN.get(sub, sub)
+            sub_counts[sub_cn] = sub_counts.get(sub_cn, 0) + 1
+        by_char[who] = {
+            "ownedClothing": len(owned_clothing),
+            "totalInventoryItems": len(ids),
+            "categories": sorted(sub_counts.items(), key=lambda kv: -kv[1])[:12],
+        }
+
+    watches_cat = next((c for c in (c2.get("categories") or []) if c.get("key") == "watches"), {})
+    brands_cn = {WATCH_BRAND_CN.get(k, k): v for k, v in (watches_cat.get("brands") or {}).items()}
+    return {
+        "catalogTotal": total_catalog,
+        "lucia": by_char["lucia"],
+        "jason": by_char["jason"],
+        "watchesFound": int(watches_cat.get("found") or 0),
+        "watchesTotal": int(watches_cat.get("gameTotal") or 34),
+        "watchBrands": brands_cn,
+    }
+
+
+def _extract_trophies(jsav: bytes, platform: str) -> dict[str, Any]:
+    tr = trophydata.read(jsav)
+    aw_list = ((tr.get("awards") or {}).get("awards") or [])
+    meta_path = DATA_DIR / "trophies_meta.json"
+    gs_list: list[dict[str, Any]] = []
+    if meta_path.exists():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            gs_list = meta.get("xbox" if platform == "xbox" else "ps5") or []
+        except Exception:
+            gs_list = []
+
+    items = []
+    done_by_grade = {"platinum": 0, "gold": 0, "silver": 0, "bronze": 0}
+    total_by_grade = {"platinum": 0, "gold": 0, "silver": 0, "bronze": 0}
+    total_gs = 0
+    done_gs = 0
+    non_plat_done = 0
+
+    raw_trophies = tr.get("trophies") or []
+    for idx, t in enumerate(raw_trophies):
+        tid = t.get("id") or ""
+        grade = t.get("grade") or "bronze"
+        if grade in total_by_grade:
+            total_by_grade[grade] += 1
+
+        # 结合存档 awards 54项精确解锁位 + settable 统计进度
+        award_done = bool(idx > 0 and (idx - 1) < len(aw_list) and aw_list[idx - 1].get("done"))
+        raw_state = t.get("state")
+        if award_done or raw_state == "done":
+            state = "done"
+        elif raw_state == "partial":
+            state = "partial"
+        else:
+            state = "none"
+
+        if state == "done":
+            if grade in done_by_grade:
+                done_by_grade[grade] += 1
+            if idx > 0:
+                non_plat_done += 1
+
+        # Xbox 列表中「罪城有价！」(0G) 在最后一位 [54]，其余 [0..53] 对应 trophydata [1..54]
+        mapped_idx = ((idx - 1) if idx > 0 else 54) if platform == "xbox" else idx
+        gs_item = gs_list[mapped_idx] if mapped_idx < len(gs_list) else {}
+
+        cn_name, cn_req = TROPHY_CN.get(tid, (t.get("name") or tid, t.get("req") or ""))
+        official_title = gs_item.get("title") or cn_name
+        official_desc = gs_item.get("description") or cn_req
+        g_score = int(gs_item.get("gamerScore") or 0)
+        total_gs += g_score
+        if state == "done":
+            done_gs += g_score
+
+        items.append({
+            "id": tid,
+            "name": official_title,
+            "enName": t.get("name") or "",
+            "grade": grade,
+            "gamerScore": g_score,
+            "earnedRate": gs_item.get("earnedRate") or "",
+            "icon": gs_item.get("localIcon") or "",
+            "req": official_desc,
+            "state": state,
+            "detail": t.get("detail"),
+        })
+
+    # 若全部 54 项非白金成就均已完成，则白金/全成就自动标为 done
+    if items and non_plat_done >= 54 and items[0]["state"] != "done":
+        items[0]["state"] = "done"
+        done_by_grade["platinum"] += 1
+
+    # 排序：已解锁优先，其次进行中，最后未解锁
+    order_rank = {"done": 0, "partial": 1, "none": 2}
+    items.sort(key=lambda x: order_rank.get(x["state"], 9))
+
+    return {
+        "platform": platform,
+        "summary": {
+            "total": len(items),
+            "doneTotal": sum(done_by_grade.values()),
+            "totalGamerscore": total_gs,
+            "doneGamerscore": done_gs,
+            "totalByGrade": total_by_grade,
+            "doneByGrade": done_by_grade,
+        },
+        "items": items,
+    }
+
+
+def parse_jsav_and_sync(
+    jsav: bytes,
+    slot: str,
+    title: str,
+    story_percent: float,
+    platform: str,
+    save_path: Path,
+    merge_existing: bool = True,
+) -> dict[str, Any]:
+    w_pics, v_pics = _load_art_maps()
+
+    cl = checklist.read(jsav)
+    c2 = collectibles2.read(jsav)
+    gg = gangs.read(jsav)
+    rb = robberies.read(jsav)
+    hp = hoops.read(jsav)
+    tk = tasks.read(jsav)
+    ms = missions.read(jsav)
+    act = activities2.read(jsav)
+    fc = fencing.read(jsav)
+    cp = compendium.read(jsav)
+    st_txt = savedit.section(jsav, money.SEC_STAT)
+    feat = savedit.featured(st_txt)
+
+    # 1. 整理 100% 官方进度清单
+    checklist_rows = []
+    for line in cl.get("lines", []):
+        k = line.get("key") or ""
+        checklist_rows.append({
+            "key": k,
+            "label": CHECKLIST_CN.get(k, line.get("label") or k),
+            "enLabel": line.get("label") or "",
+            "section": line.get("section") or "",
+            "value": line.get("shown"),
+            "of": line.get("of"),
+            "unit": line.get("unit"),
+            "percent": round(float(line.get("percent") or 0.0), 2),
+            "done": bool(line.get("done")),
+        })
+
+    # 2. 匹配可精准定位到游民地图的已完成点位 ID
+    matched_ids: set[int] = set()
+    matched_details: list[dict[str, Any]] = []
+
+    cleared_gangs = [g for g in (gg.get("locations") or []) if g.get("cleared")]
+    for g in cleared_gangs:
+        lbl = g.get("label") or ""
+        gid = GANG_TO_GAMERSKY.get(lbl)
+        if gid:
+            matched_ids.add(gid)
+            matched_details.append({"id": gid, "category": "帮派作业点", "enName": lbl})
+
+    fully_robberies = [r for r in (rb.get("locations") or []) if r.get("fullyHit")]
+    for r in fully_robberies:
+        lbl = r.get("label") or ""
+        sz = r.get("size")
+        rid = ROBBERY_TO_GAMERSKY.get((lbl, sz)) or ROBBERY_TO_GAMERSKY.get((lbl, None))
+        if rid:
+            matched_ids.add(rid)
+            matched_details.append({"id": rid, "category": f"差事({r.get('type')})", "enName": lbl})
+
+    cur_chapter = int(ms.get("chapter") or 0)
+    for req_ch, sid, sname in SAFEHOUSE_BY_CHAPTER:
+        if cur_chapter >= req_ch:
+            matched_ids.add(sid)
+            matched_details.append({"id": sid, "category": "藏身处", "enName": f"Chapter {req_ch} ({sname})"})
+
+    for line in (act.get("lines") or []):
+        if line.get("key") == "drones":
+            for it in (line.get("items") or []):
+                if (it.get("routesCompleted") or 0) > 0:
+                    did = DRONE_TO_GAMERSKY.get(it.get("id") or "")
+                    if did:
+                        matched_ids.add(did)
+                        matched_details.append({"id": did, "category": "无人机", "enName": it.get("id")})
+
+    s_obj = fl.Save(jsav)
+    tabs = collectibles2._tables(s_obj.text(collectibles2.SEC))
+    for c in carddata.CARDS:
+        k, _item, team, _player, label = c
+        if collectibles2._found(tabs, "U", [k])[0] or collectibles2._found(tabs, "I", [k])[0]:
+            cid = CARD_TO_GAMERSKY.get((team, label))
+            if cid:
+                matched_ids.add(cid)
+                matched_details.append({"id": cid, "category": f"收藏卡({team})", "enName": label})
+
+    # 3. 仅解析出总计数的子分类保底表 (catalogId -> saveFloorCount)
+    c2_by_key = {c.get("key"): c for c in (c2.get("categories") or [])}
+    act_by_key = {a.get("key"): a for a in (act.get("lines") or [])}
+    feat_by_id = {f["id"]: {e["owner"]: e["value"] for e in (f.get("entries") or [])} for f in feat}
+
+    category_floors: dict[str, int] = {}
+    def _set_floor(cat_id: int, val: int) -> None:
+        if val > 0:
+            category_floors[str(cat_id)] = int(val)
+
+    _set_floor(10299, int((c2_by_key.get("magazines") or {}).get("found") or 0))
+    _set_floor(10295, int((c2_by_key.get("underwater") or {}).get("found") or 0))
+    _set_floor(10373, int((c2_by_key.get("extras") or {}).get("ahol") or 0))
+    _set_floor(10310, int(hp.get("scored") or 0))
+    _set_floor(10302, int((feat_by_id.get("meditations") or {}).get(0, 0)))
+    _set_floor(10304, int((c2_by_key.get("watches") or {}).get("found") or 0))
+    _set_floor(10393, int(((c2_by_key.get("kenton") or {}).get("treasures") or {}).get("found") or 0))
+    _set_floor(10313, int((act_by_key.get("races") or {}).get("done") or 0))
+    _set_floor(10370, int((act_by_key.get("videogames") or {}).get("done") or 0))
+
+    # 4. 合并写入 data/progress.json
+    progress_path = DATA_DIR / "progress.json"
+    existing_ids: set[int] = set()
+    if merge_existing and progress_path.exists():
+        try:
+            old = json.loads(progress_path.read_text(encoding="utf-8"))
+            existing_ids = {int(x) for x in (old.get("collectedIds") or [])}
+        except Exception:
+            existing_ids = set()
+
+    merged_ids = sorted(existing_ids | matched_ids)
+    progress_payload = {
+        "count": len(merged_ids),
+        "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "sourceSave": f"[{platform.upper()}] {slot} ({title})",
+        "collectedIds": merged_ids,
+    }
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    progress_path.write_text(json.dumps(progress_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 5. 保存完整存档档案报告 data/save_report.json
+    report = {
+        "parsedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "savePath": str(save_path),
+        "platform": platform,
+        "slot": slot,
+        "title": title,
+        "storyPercent": round(float(story_percent), 2),
+        "overallPercent": round(float((cl.get("overall") or {}).get("computed") or 0.0), 2),
+        "checklistComplete": cl.get("complete"),
+        "checklistTotal": cl.get("of"),
+        "optionalTasksDone": len(tk.get("done") or []),
+        "mappedToMapCount": len(matched_ids),
+        "totalProgressCount": len(merged_ids),
+        "categoryFloors": category_floors,
+        "checklist": checklist_rows,
+        "profile": _extract_profile(jsav, feat, fc, ms),
+        "trophies": _extract_trophies(jsav, platform),
+        "weapons": _extract_weapons(jsav, cp, w_pics),
+        "vehicles": _extract_vehicles(jsav, cp, v_pics),
+        "wardrobe": _extract_wardrobe(jsav, c2),
+        "mappedItems": matched_details,
+    }
+    report_path = DATA_DIR / "save_report.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report
+
+
+def _is_jsav(raw: bytes) -> bool:
+    if raw[:4] == b"JSAV":
+        return True
+    try:
+        xboxsave.check_jsav(raw)
+        return True
+    except Exception:
+        return False
+
+
+def parse_and_sync(save_path: Path, keys_path: Path, merge_existing: bool = True) -> dict[str, Any]:
+    raw = save_path.read_bytes()
+    # 兼容 PS5 明文 JSAV 与 Xbox 加密 ASAV
+    if _is_jsav(raw):
+        ms = missions.read(raw)
+        pct = float(ms.get("percent") or 0.0)
+        slot_name = save_path.parent.name if save_path.name == "memory.dat" else save_path.stem
+        return parse_jsav_and_sync(raw, slot_name, f"PS5 存档 ({slot_name})", pct, "ps5", save_path, merge_existing)
+
+    det = xboxsave.detect(raw)
+    platform = str(det.get("platform") or "xbox").lower()
+    if det.get("format") == "slayer":
+        raw = xboxsave.unwrap_slayer(raw)
+    keys = xboxsave.parse_keys(keys_path.read_bytes())
+    jsav, hdr = xboxsave.decode(raw, keys)
+    return parse_jsav_and_sync(jsav, hdr.slot, hdr.title, float(hdr.percent), platform, save_path, merge_existing)
+
+
+def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    parser = argparse.ArgumentParser(description="解析 GTA 6 Xbox 存档并更新本地地图档案与进度")
+    parser.add_argument("--save", default=str(SAVES_DIR / "2026-12-20_22-10-47_677367"))
+    parser.add_argument("--keys", default=str(SAVES_DIR / "keys.json"))
+    parser.add_argument("--overwrite", action="store_true")
+    args = parser.parse_args()
+
+    sp = Path(args.save)
+    if sp.is_dir():
+        sp = find_newest_story_slot(sp)
+    report = parse_and_sync(sp, Path(args.keys), merge_existing=not args.overwrite)
+
+    print(f"存档解析成功: {report['slot']} 「{report['title']}」")
+    print(f"官方总完成度: {report['overallPercent']}% | 主线: {report['storyPercent']}% | 第 {report['profile']['chapter']} 章")
+    print(f"精准点位映射: {report['mappedToMapCount']} 个 (总勾选 {report['totalProgressCount']} 个)")
+    print(f"总计数保底表 (categoryFloors): {report['categoryFloors']}")
+    print(
+        f"档案统计: 武器持有 {report['weapons']['ownedCount']} / 图鉴 {report['weapons']['compendiumDiscovered']}, "
+        f"车库载具 {report['vehicles']['garageCount']} / 图鉴 {report['vehicles']['studiedCount']}, "
+        f"服装 Lucia {report['wardrobe']['lucia']['ownedClothing']} / Jason {report['wardrobe']['jason']['ownedClothing']}, "
+        f"奖杯已确认 {report['trophies']['summary']['doneTotal']}/{report['trophies']['summary']['total']}"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GTA VI 全收集互动地图 - 本地原版</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --sidebar: #1b1d22;
+    --card: #23262d;
+    --card-2: #2b2f38;
+    --border: #323640;
+    --text: #eceef2;
+    --muted: #9aa0ae;
+    --gold: #f0c05a;
+    --gold-dark: #c99b38;
+    --green: #6ad391;
+    --danger: #ff5252;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    user-select: none;
+  }
+  #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+
+  /* 全屏地图画布 */
+  #mapWrap { position: absolute; inset: 0; background: #2c6d8e; }
+  #glCanvas, #uiCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #uiCanvas { cursor: grab; }
+  #uiCanvas.dragging { cursor: grabbing; }
+
+  /* 左侧游民风格侧边栏（可折叠） */
+  #sidebar {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 326px;
+    background: rgba(24, 26, 31, 0.96);
+    border-right: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; z-index: 20;
+    transition: transform 0.22s ease;
+    box-shadow: 4px 0 20px rgba(0,0,0,0.45);
+  }
+  #sidebar.collapsed { transform: translateX(-326px); }
+  #collapseBtn {
+    position: absolute; top: 150px; right: -46px;
+    width: 46px; height: 32px;
+    background: rgba(24, 26, 31, 0.92); color: #ddd;
+    border: 1px solid rgba(255,255,255,0.14); border-left: none;
+    border-radius: 0 6px 6px 0; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #collapseBtn:hover { background: #2a2e38; color: #fff; }
+
+  .brand {
+    padding: 16px 16px 12px; text-align: center;
+    background: linear-gradient(180deg, #24212e 0%, #1b1d22 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-logo {
+    font-size: 20px; font-weight: 900; letter-spacing: 1px;
+    background: linear-gradient(90deg, #ff7eb3, #f0c05a, #70e1f5);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-sub {
+    margin-top: 4px; font-size: 12px; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .overall-prog { margin-top: 8px; text-align: left; }
+  .prog-track {
+    width: 100%; height: 6px; background: #14161a;
+    border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.07);
+  }
+  .prog-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--gold), var(--green));
+    border-radius: 999px; transition: width 0.25s ease;
+  }
+  .prog-track.thin { height: 3px; border: none; margin: -4px 0 8px; background: rgba(255,255,255,0.07); }
+
+  .panel-sec { padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .sec-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 8px;
+  }
+  .text-link {
+    font-size: 12px; color: var(--gold); background: none; border: none;
+    cursor: pointer; font-weight: 500;
+  }
+  .text-link:hover { text-decoration: underline; }
+  .text-link.muted { color: var(--muted); }
+  .text-link.muted:hover { color: #fff; }
+
+  /* 标点完成状态分段条 */
+  .seg-bar {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    background: #14161a; border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px; gap: 2px;
+  }
+  .seg-btn {
+    background: transparent; color: var(--muted); border: none;
+    padding: 5px 4px; font-size: 12px; border-radius: 4px; cursor: pointer;
+    transition: all 0.12s;
+  }
+  .seg-btn:hover { color: #fff; }
+  .seg-btn.active { background: #e8eaef; color: #16181d; font-weight: 700; }
+
+  /* 选中全部 / 清除选中 */
+  .bulk-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
+  }
+  .bulk-btn {
+    background: var(--card); color: #d6dae3; border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 6px; font-size: 12px; cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .bulk-btn:hover { background: var(--card-2); border-color: #4a5060; color: #fff; }
+
+  /* 分类网格滚动区 */
+  #catalogScroll { flex: 1; overflow-y: auto; padding: 8px 14px 18px; }
+  #catalogScroll::-webkit-scrollbar { width: 5px; }
+  #catalogScroll::-webkit-scrollbar-thumb { background: #363b47; border-radius: 3px; }
+  .cat-group { margin-bottom: 14px; }
+  .cat-group-title {
+    font-size: 13px; font-weight: 700; color: #e2e6ef;
+    margin-bottom: 7px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .cat-group-left { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .cat-group-prog { font-size: 11px; font-weight: 500; color: var(--muted); }
+  .cat-group-prog.all-done { color: var(--green); }
+  .cat-group-toggle { font-size: 11px; color: var(--muted); cursor: pointer; font-weight: 400; flex-shrink: 0; }
+  .cat-group-toggle:hover { color: var(--gold); }
+  .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .cat-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 7px; border-radius: 6px; cursor: pointer;
+    background: rgba(255,255,255,0.02); border: 1px solid transparent;
+    transition: all 0.12s; min-width: 0;
+  }
+  .cat-item:hover { background: rgba(255,255,255,0.06); }
+  .cat-item.active {
+    background: rgba(240, 192, 90, 0.14);
+    border-color: rgba(240, 192, 90, 0.55);
+  }
+  .cat-item img { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
+  .cat-item-name {
+    font-size: 12px; color: #c7ccd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cat-item.active .cat-item-name { color: #ffe399; font-weight: 600; }
+  .cat-item-cnt { font-size: 11px; color: #7e8596; margin-left: auto; flex-shrink: 0; }
+  .cat-item.active .cat-item-cnt { color: var(--gold); }
+  .cat-item-cnt.all-done { color: var(--green) !important; font-weight: 600; }
+
+  /* 底部悬浮搜索工具条（原版风格） */
+  #bottomBarWrap {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+    z-index: 18; display: flex; flex-direction: column; align-items: center;
+    transition: left 0.22s ease;
+  }
+  body.sidebar-open #bottomBarWrap { left: calc(50% + 163px); }
+
+  #searchPopup {
+    width: 470px; max-width: calc(100vw - 40px); max-height: 360px;
+    background: rgba(24, 26, 32, 0.96); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 10px; margin-bottom: 10px; display: none; flex-direction: column;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6); backdrop-filter: blur(8px); overflow: hidden;
+  }
+  .sp-head {
+    padding: 8px 12px; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  #spList { overflow-y: auto; max-height: 315px; padding: 6px; }
+  #spList::-webkit-scrollbar { width: 5px; }
+  #spList::-webkit-scrollbar-thumb { background: #3b404e; border-radius: 3px; }
+  .sp-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 10px; border-radius: 7px; cursor: pointer;
+  }
+  .sp-item:hover { background: rgba(255,255,255,0.07); }
+  .sp-item img { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
+  .sp-info { flex: 1; min-width: 0; }
+  .sp-name { font-size: 13px; font-weight: 600; color: #f2f4f8; }
+  .sp-sub { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sp-cat { font-size: 11px; color: var(--gold); background: rgba(240,192,90,0.12); padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
+
+  .bottom-bar {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(23, 25, 31, 0.94); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 999px; padding: 6px 10px 6px 14px;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.5); backdrop-filter: blur(8px);
+  }
+  .bar-btn {
+    background: transparent; color: #dfe3ec; border: none;
+    padding: 6px 10px; border-radius: 999px; font-size: 13px; cursor: pointer;
+    display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .bar-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  .bar-btn.active { color: var(--gold); }
+  .bar-divider { width: 1px; height: 18px; background: rgba(255,255,255,0.12); }
+  .bar-search {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 999px; padding: 4px 12px; width: 230px;
+  }
+  .bar-search:focus-within { border-color: var(--gold); background: rgba(255,255,255,0.1); }
+  #searchInput {
+    width: 100%; background: transparent; border: none; color: #fff;
+    font-size: 13px; outline: none;
+  }
+  #searchClear {
+    background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; display: none;
+  }
+
+  /* 右下角原版黄色缩放按钮 */
+  .zoom-controls {
+    position: absolute; right: 20px; bottom: 72px; z-index: 15;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .zoom-btn {
+    width: 40px; height: 40px; border-radius: 8px; border: none;
+    background: var(--gold); color: #1a1814;
+    font-size: 22px; font-weight: 800; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.1s, filter 0.1s;
+  }
+  .zoom-btn:hover { filter: brightness(1.08); }
+  .zoom-btn:active { transform: scale(0.95); }
+  .zoom-btn.sub {
+    background: rgba(24, 26, 32, 0.9); color: #e2e6ef;
+    border: 1px solid rgba(255,255,255,0.15); font-size: 12px; font-weight: 600;
+  }
+
+  /* 原版风格标点详情弹窗 */
+  #detailPopup {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -40%);
+    width: 400px; max-width: calc(100vw - 40px);
+    background: rgba(27, 28, 33, 0.97);
+    border: 1px solid rgba(240, 192, 90, 0.32);
+    border-radius: 10px; z-index: 19; display: none; flex-direction: column;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.65); user-select: text;
+  }
+  .dp-head {
+    padding: 13px 15px 10px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .dp-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .dp-title { font-size: 16px; font-weight: 700; color: #fff; }
+  .dp-icon { width: 20px; height: 20px; object-fit: contain; }
+  .dp-actions-top { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .dp-mini-btn {
+    background: rgba(255,255,255,0.06); color: #cfd4e0; border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 5px; padding: 3px 8px; font-size: 12px; cursor: pointer; text-decoration: none;
+  }
+  .dp-mini-btn:hover { background: rgba(255,255,255,0.13); color: #fff; }
+  .dp-close { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .dp-close:hover { color: #fff; }
+
+  .dp-body { padding: 12px 15px; max-height: 290px; overflow-y: auto; }
+  .dp-body::-webkit-scrollbar { width: 5px; }
+  .dp-body::-webkit-scrollbar-thumb { background: #3b404e; border-radius: 3px; }
+  .dp-meta { font-size: 12px; color: var(--gold); margin-bottom: 6px; }
+  .dp-loc { font-size: 12px; color: #b5bccb; margin-bottom: 10px; }
+  .dp-desc {
+    font-size: 13px; line-height: 1.65; color: #e1e5ee;
+    white-space: pre-wrap; border-top: 1px solid rgba(255,255,255,0.07); padding-top: 10px;
+  }
+
+  .dp-foot {
+    padding: 10px 15px 13px; border-top: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .dp-coord { font-size: 11px; color: var(--muted); }
+  .dp-done-btn {
+    background: var(--gold); color: #191713; border: none;
+    border-radius: 6px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .dp-done-btn:hover { filter: brightness(1.07); }
+  .dp-done-btn.done { background: #2d4c3b; color: var(--green); border: 1px solid rgba(106,211,145,0.45); }
+
+  /* 侧边栏顶部奖杯摘要条 */
+  .trophy-strip {
+    margin-top: 8px; padding: 6px 8px; border-radius: 6px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: #cfd4e0; cursor: pointer; transition: background 0.12s;
+  }
+  .trophy-strip:hover { background: rgba(240,192,90,0.12); border-color: rgba(240,192,90,0.35); }
+  .tr-p { color: #9be7ff; } .tr-g { color: #f5c542; } .tr-s { color: #d5dce8; } .tr-b { color: #e09c69; }
+  .cat-item-cnt.floor-hint { color: #8ad4ff; }
+
+  /* 存档档案多标签弹窗 */
+  #saveModal {
+    position: absolute; inset: 0; z-index: 28;
+    background: rgba(10, 12, 16, 0.76); backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center;
+  }
+  .sm-card {
+    width: 780px; max-width: calc(100vw - 32px); max-height: 84vh;
+    background: #1b1d23; border: 1px solid rgba(240,192,90,0.35);
+    border-radius: 12px; display: flex; flex-direction: column;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.72); overflow: hidden; user-select: text;
+  }
+  .sm-head {
+    padding: 13px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-shrink: 0;
+  }
+  .sm-title { font-size: 16px; font-weight: 700; color: #fff; }
+  .sm-sub { font-size: 12px; color: var(--gold); margin-top: 3px; }
+  .sm-head-right { display: flex; align-items: center; gap: 8px; }
+  .sm-tabs {
+    display: flex; gap: 4px; padding: 8px 18px 0; flex-shrink: 0;
+    border-bottom: 1px solid var(--border); background: #16181d;
+    overflow-x: auto; overflow-y: hidden;
+  }
+  .sm-tab {
+    background: transparent; color: var(--muted); border: none;
+    border-bottom: 2px solid transparent; padding: 7px 12px 9px;
+    font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .sm-tab:hover { color: #fff; }
+  .sm-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+  .sm-body { padding: 14px 18px; overflow-y: auto; flex: 1; min-height: 0; }
+  .sm-body::-webkit-scrollbar { width: 6px; }
+  .sm-body::-webkit-scrollbar-thumb { background: #3b404e; border-radius: 3px; }
+  .sm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sm-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .sm-sec-title {
+    font-size: 13px; font-weight: 700; color: var(--gold);
+    margin: 14px 0 8px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .sm-sec-title:first-child { margin-top: 0; }
+  .sm-row {
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 8px; padding: 8px 10px;
+  }
+  .sm-row-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; gap: 6px; }
+  .sm-row-name { color: #e6e9f2; font-weight: 600; }
+  .sm-row-val { color: var(--gold); white-space: nowrap; }
+  .sm-row.done .sm-row-val { color: var(--green); }
+  .sm-row-sub { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+  .sm-kpi {
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px; padding: 10px 12px; text-align: center;
+  }
+  .sm-kpi-num { font-size: 20px; font-weight: 800; color: #fff; }
+  .sm-kpi-lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .sm-tag {
+    display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 4px;
+    background: rgba(255,255,255,0.07); color: #cfd5e3; margin: 2px 3px 2px 0;
+  }
+  .sm-tag.done { background: rgba(106,211,145,0.16); color: var(--green); }
+  .sm-tag.partial { background: rgba(240,192,90,0.16); color: var(--gold); }
+  .sm-filter-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .sm-pill {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255,255,255,0.06); color: var(--muted); border: 1px solid transparent; cursor: pointer;
+  }
+  .sm-pill.active { background: rgba(240,192,90,0.18); color: var(--gold); border-color: rgba(240,192,90,0.5); }
+  .sm-media-row { display: flex; align-items: center; gap: 10px; }
+  .sm-thumb {
+    width: 84px; height: 48px; border-radius: 6px; object-fit: contain; flex-shrink: 0;
+    background: rgba(0,0,0,0.38); border: 1px solid rgba(255,255,255,0.08); padding: 3px;
+  }
+  .sm-thumb.car { width: 96px; height: 54px; object-fit: cover; padding: 0; }
+  .sm-trophy-ico {
+    width: 48px; height: 48px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+    background: #101218; border: 1px solid rgba(255,255,255,0.12);
+  }
+  .sm-row.done .sm-trophy-ico { border-color: rgba(106,211,145,0.75); box-shadow: 0 0 10px rgba(106,211,145,0.25); }
+  .sm-gscore {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px;
+    border-radius: 4px; background: rgba(16,124,16,0.28); color: #7ae868;
+    border: 1px solid rgba(82,176,67,0.4); margin-right: 4px;
+  }
+  .sm-avatar {
+    width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+    border: 2px solid rgba(240,192,90,0.5);
+  }
+  .sm-svg-ico {
+    width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,0.06);
+  }
+  .sm-svg-ico.xbox { background: rgba(16,124,16,0.22); color: #52b043; border: 1px solid rgba(82,176,67,0.45); }
+  .sm-svg-ico.done { background: rgba(106,211,145,0.2); color: var(--green); border: 1px solid rgba(106,211,145,0.5); }
+  .sm-flex1 { flex: 1; min-width: 0; }
+  .sm-char-banner {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+  }
+  .sm-action-card {
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .sm-action-card.xbox { border-color: rgba(82,176,67,0.45); }
+  .sm-action-card.ps5 { border-color: rgba(66,133,244,0.45); }
+  .sm-btn-xbox {
+    background: #107c10; color: #fff; border: none; border-radius: 7px;
+    padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .sm-btn-xbox:hover { filter: brightness(1.12); }
+  .sm-btn-ps5 {
+    background: #0050c8; color: #fff; border: none; border-radius: 7px;
+    padding: 7px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .sm-btn-ps5:hover { filter: brightness(1.12); }
+  .sm-input {
+    background: #14161a; color: #fff; border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 9px; font-size: 12px; outline: none; flex: 1; min-width: 0;
+  }
+  .sm-input:focus { border-color: var(--gold); }
+  .sm-dropzone {
+    border: 1.5px dashed rgba(240,192,90,0.45); border-radius: 8px;
+    padding: 14px; text-align: center; font-size: 12px; color: var(--muted);
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .sm-dropzone:hover, .sm-dropzone.over { background: rgba(240,192,90,0.09); border-color: var(--gold); color: #fff; }
+  .sm-logbox {
+    background: #101217; border: 1px solid var(--border); border-radius: 7px;
+    padding: 8px 10px; font-family: Consolas, monospace; font-size: 11px;
+    color: #b7c2d6; max-height: 110px; overflow-y: auto; white-space: pre-wrap; margin-top: 8px;
+  }
+
+  /* 悬停提示与状态角标 */
+  #tooltip {
+    position: absolute; z-index: 25; pointer-events: none; display: none;
+    background: rgba(15, 11, 9, 0.92); color: #f3ffe1;
+    border: 1px solid #485432; padding: 4px 8px; border-radius: 5px;
+    font-size: 12px; white-space: nowrap;
+  }
+  #hud {
+    position: absolute; right: 20px; bottom: 20px; z-index: 14;
+    background: rgba(18, 20, 26, 0.8); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; color: #b7bfcf;
+    pointer-events: none;
+  }
+  #loading {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(17, 19, 24, 0.94);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  }
+  .spinner {
+    width: 34px; height: 34px; border: 3px solid rgba(255,255,255,0.12);
+    border-top-color: var(--gold); border-radius: 50%; animation: spin 0.75s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="sidebar-open">
+<div id="app">
+  <div id="mapWrap">
+    <canvas id="glCanvas"></canvas>
+    <canvas id="uiCanvas"></canvas>
+  </div>
+
+  <!-- 左侧原版布局侧边栏 -->
+  <aside id="sidebar">
+    <button id="collapseBtn" title="收起/展开侧边栏">« 收起</button>
+    <div class="brand">
+      <div class="brand-logo">GTA VI 全收集互动地图</div>
+      <div class="overall-prog">
+        <div class="brand-sub">
+          <span id="totalStat">总进度 0 / 0</span>
+          <span id="overallPct" style="color:var(--gold); font-weight:700;">0.0%</span>
+        </div>
+        <div class="prog-track" style="margin-top:5px;">
+          <div class="prog-fill" id="overallBarFill"></div>
+        </div>
+      </div>
+      <div class="trophy-strip" id="trophyStrip" title="点击查看全部成就 / 奖杯与存档档案">
+        <span id="trophyStripContent" style="display:flex;align-items:center;justify-content:space-between;width:100%;">🏆 加载中...</span>
+      </div>
+    </div>
+
+    <div class="panel-sec">
+      <div class="sec-row">
+        <span>地图标点</span>
+        <button class="text-link" id="toggleNamesBtn">显示标点名称：关</button>
+      </div>
+      <div class="sec-row" style="margin-top:8px; font-weight:500; font-size:12px; color:#aab1c0;">
+        <span>标点完成状态</span>
+        <button class="text-link muted" id="clearDoneBtn">🗑 清除标点完成</button>
+      </div>
+      <div class="seg-bar" id="statusSeg">
+        <button class="seg-btn active" data-mode="all">全部</button>
+        <button class="seg-btn" data-mode="done">已标记完成</button>
+        <button class="seg-btn" data-mode="todo">未标记完成</button>
+      </div>
+      <div class="bulk-row">
+        <button class="bulk-btn" id="selectAllBtn">☑ 选中全部标点</button>
+        <button class="bulk-btn" id="clearAllBtn">☐ 清除选中标点</button>
+      </div>
+    </div>
+
+    <div id="catalogScroll"></div>
+  </aside>
+
+  <!-- 底部悬浮工具与搜索条 -->
+  <div id="bottomBarWrap">
+    <div id="searchPopup">
+      <div class="sp-head">
+        <span id="spCount">找到 0 个点位</span>
+        <div style="display:flex; gap:10px;">
+          <button class="text-link" id="spShowAllBtn">在地图标出全部结果</button>
+          <button class="text-link muted" id="spCloseBtn">关闭</button>
+        </div>
+      </div>
+      <div id="spList"></div>
+    </div>
+    <div class="bottom-bar">
+      <button class="bar-btn" id="saveModalBtn">🎮 存档档案</button>
+      <div class="bar-divider"></div>
+      <button class="bar-btn active" id="toggleAreasBtn">🏷 区域地名</button>
+      <div class="bar-divider"></div>
+      <button class="bar-btn" id="syncBtn">↻ 同步最新</button>
+      <div class="bar-divider"></div>
+      <div class="bar-search">
+        <span style="color:#9aa0ae;font-size:13px;">🔍</span>
+        <input id="searchInput" type="text" placeholder="搜索点位（如 蓝色丝绸瓦尔顿 / 壁画）" autocomplete="off" />
+        <button id="searchClear" title="清空">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右下角原版黄色缩放按钮 -->
+  <div class="zoom-controls">
+    <button class="zoom-btn" id="zoomInBtn" title="放大">＋</button>
+    <button class="zoom-btn" id="zoomOutBtn" title="缩小">－</button>
+    <button class="zoom-btn sub" id="resetBtn" title="重置视角">全岛</button>
+  </div>
+
+  <!-- 原版风格标点详情弹窗 -->
+  <div id="detailPopup">
+    <div class="dp-head">
+      <div class="dp-title-wrap">
+        <span class="dp-title" id="dpTitle"></span>
+        <img class="dp-icon" id="dpIcon" alt="" />
+      </div>
+      <div class="dp-actions-top">
+        <button class="dp-mini-btn" id="dpLocateBtn">⌖ 定位</button>
+        <a class="dp-mini-btn" id="dpWebLink" target="_blank" rel="noopener">🔗 原页</a>
+        <button class="dp-close" id="dpClose">✕</button>
+      </div>
+    </div>
+    <div class="dp-body">
+      <div class="dp-meta" id="dpMeta"></div>
+      <div class="dp-loc" id="dpLoc"></div>
+      <div class="dp-desc" id="dpDesc"></div>
+    </div>
+    <div class="dp-foot">
+      <span class="dp-coord" id="dpCoord"></span>
+      <button class="dp-done-btn" id="dpDoneBtn">✓ 完成该点位</button>
+    </div>
+  </div>
+
+  <!-- Xbox 存档档案多标签弹窗 -->
+  <div id="saveModal">
+    <div class="sm-card">
+      <div class="sm-head">
+        <div>
+          <div class="sm-title" id="smTitle">Xbox 存档档案</div>
+          <div class="sm-sub" id="smSub">加载中...</div>
+        </div>
+        <div class="sm-head-right">
+          <button class="dp-mini-btn" id="smExtractBtn" title="Xbox 云端提取 / PS5 局域网提取 / 本地导入与切换存档槽位">☁️ 提取与导入</button>
+          <button class="dp-close" id="smClose">✕</button>
+        </div>
+      </div>
+      <div class="sm-tabs" id="smTabs">
+        <button class="sm-tab active" data-tab="overview">总览清单</button>
+        <button class="sm-tab" data-tab="character">角色与属性</button>
+        <button class="sm-tab" data-tab="trophies" id="smTrophyTabBtn">奖杯 / 成就</button>
+        <button class="sm-tab" data-tab="weapons">武器</button>
+        <button class="sm-tab" data-tab="vehicles">载具</button>
+        <button class="sm-tab" data-tab="wardrobe">服装</button>
+      </div>
+      <div class="sm-body" id="smBody"></div>
+    </div>
+  </div>
+
+  <div id="tooltip"></div>
+  <div id="hud">原图双通道渲染</div>
+  <div id="loading"><div class="spinner"></div><div id="loadText">正在加载原版矢量地图...</div></div>
+</div>
+
+<script>
+(() => {
+  const STORAGE_DONE = "gta6_collected_ids_v1";
+  let collected = new Set();
+
+  async function loadProgress() {
+    try {
+      const r = await fetch("/api/progress");
+      const data = await r.json();
+      const fileIds = Array.isArray(data.collectedIds) ? data.collectedIds : [];
+      const lsIds = JSON.parse(localStorage.getItem(STORAGE_DONE) || "[]");
+      collected = new Set([...fileIds, ...(fileIds.length === 0 ? lsIds : [])]);
+      // 若本地文件为空但浏览器有旧记录，自动迁移写入 progress.json
+      if (fileIds.length === 0 && lsIds.length > 0) {
+        await saveProgress();
+      }
+    } catch {
+      collected = new Set(JSON.parse(localStorage.getItem(STORAGE_DONE) || "[]"));
+    }
+  }
+
+  async function saveProgress() {
+    const arr = [...collected];
+    localStorage.setItem(STORAGE_DONE, JSON.stringify(arr));
+    try {
+      await fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ collectedIds: arr }),
+      });
+    } catch (err) {
+      console.error("保存本地进度文件失败:", err);
+    }
+  }
+
+  let mapData = null;
+  let saveReport = null;
+  let categoryFloors = {};
+  let activeSaveTab = "overview";
+  let trophyGradeFilter = "all";
+  let allLandmarks = [];
+  let selectedCats = new Set(); // 当前侧边栏勾选的 catalogId
+  let searchHighlightIds = null; // 搜索后临时高亮的点位集合
+  let statusFilter = "all"; // all | done | todo
+  let showMarkerNames = false;
+  let showAreas = true;
+  let selectedId = null;
+  let hoveredId = null;
+
+  // 图标缓存 cid -> HTMLImageElement
+  const iconImages = new Map();
+
+  // Mercator 参数
+  let bounds = [5120, 5120, 21504, 25600];
+  let worldSize = 8388608, originX = 0, originY = 0;
+
+  // 相机状态
+  let camX = 15539, camY = 16014, camZoom = 0.08;
+  let targetCam = null;
+
+  // WebGL2 原版双通道渲染器状态
+  const glCanvas = document.getElementById("glCanvas");
+  const uiCanvas = document.getElementById("uiCanvas");
+  const uiCtx = uiCanvas.getContext("2d");
+  let gl = null;
+  let geoProg = null, paintProg = null;
+  let fbo = null, colorTex = null, depthTex = null, fboW = 0, fboH = 0;
+  let z2Vao = null, z2VertCount = 0;
+  let paletteArr = new Float32Array(108);
+  let paletteOrigin = [13104, 15184];
+
+  // z=6 原图高精度分块流式加载缓存
+  const z6GpuCache = new Map(); // key -> { vao, count }
+  const z6Pending = new Set();
+  let z6BlocksMeta = [];
+  let activeLodText = "概览 LOD2";
+
+  let needsRender = true;
+
+  // DOM
+  const sidebar = document.getElementById("sidebar");
+  const collapseBtn = document.getElementById("collapseBtn");
+  const catalogScroll = document.getElementById("catalogScroll");
+  const searchInput = document.getElementById("searchInput");
+  const searchClear = document.getElementById("searchClear");
+  const searchPopup = document.getElementById("searchPopup");
+  const spList = document.getElementById("spList");
+  const spCount = document.getElementById("spCount");
+  const detailPopup = document.getElementById("detailPopup");
+  const tooltip = document.getElementById("tooltip");
+  const hud = document.getElementById("hud");
+  const loading = document.getElementById("loading");
+
+  function initMercator(b) {
+    bounds = b;
+    const [u, q, x, lt] = b;
+    const st = x - u, _t = lt - q, rt = 1.4;
+    worldSize = Math.pow(2, Math.ceil(Math.log2(Math.max(st, _t) * 360 / rt)));
+    const halfRt = rt / 2;
+    const ct = Math.asinh(Math.tan(halfRt * Math.PI / 180)) / (2 * Math.PI);
+    originX = u + st / 2 + worldSize * halfRt / 360;
+    originY = q + _t / 2 + worldSize * ct;
+  }
+
+  function lngLatToWorld(lng, lat) {
+    return [
+      originX + worldSize * (lng / 360),
+      originY - worldSize * Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI),
+    ];
+  }
+
+  function worldToScreen(wx, wy) {
+    const w = uiCanvas.clientWidth, h = uiCanvas.clientHeight;
+    return [(wx - camX) * camZoom + w / 2, (wy - camY) * camZoom + h / 2];
+  }
+
+  function screenToWorld(sx, sy) {
+    const w = uiCanvas.clientWidth, h = uiCanvas.clientHeight;
+    return [(sx - w / 2) / camZoom + camX, (sy - h / 2) / camZoom + camY];
+  }
+
+  function compassDir(dx, dy) {
+    if (Math.hypot(dx, dy) < 120) return "附近";
+    const ang = ((Math.atan2(-dy, dx) * 180 / Math.PI) % 360 + 360) % 360;
+    const dirs = ["正东", "东北", "正北", "西北", "正西", "西南", "正南", "东南"];
+    return dirs[Math.floor((ang + 22.5) / 45) % 8] + "方向";
+  }
+
+  function getNearestAreas(wx, wy, topN = 3) {
+    return mapData.areas
+      .map(a => ({ name: a.name, dist: Math.hypot(wx - a.wx, wy - a.wy), dir: compassDir(wx - a.wx, wy - a.wy) }))
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, topN);
+  }
+
+  function cleanHtml(s) {
+    if (!s) return "";
+    const d = document.createElement("div");
+    d.innerHTML = s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n");
+    return (d.textContent || "").split("\n").map(t => t.trim()).filter(Boolean).join("\n");
+  }
+
+  // ============ 原版双通道 WebGL2 渲染器 ============
+  function compileProgram(vsSrc, fsSrc) {
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    return prog;
+  }
+
+  function createVaoFromBytes(uint8Bytes) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, uint8Bytes, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 16, 12);
+    gl.bindVertexArray(null);
+    return vao;
+  }
+
+  function ensureFbo(w, h) {
+    if (fbo && fboW === w && fboH === h) return;
+    if (colorTex) gl.deleteTexture(colorTex);
+    if (depthTex) gl.deleteTexture(depthTex);
+    if (fbo) gl.deleteFramebuffer(fbo);
+    fboW = w; fboH = h;
+
+    const makeTex = (internalFmt) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, internalFmt, w, h);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+    colorTex = makeTex(gl.RGBA8);
+    depthTex = makeTex(gl.DEPTH_COMPONENT24);
+    fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTex, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function initWebGL(meshBuffer) {
+    gl = glCanvas.getContext("webgl2", { alpha: false, antialias: false, depth: true, stencil: false });
+    if (!gl) { alert("请使用支持 WebGL2 的 Chrome / Edge 浏览器。"); return; }
+
+    // Pass 1: 几何 + 深度写入 FBO（与原版 map-engine.js Ic.geo 一致）
+    geoProg = compileProgram(
+      `#version 300 es
+      precision highp float;
+      layout(location=0) in vec3 a_pos;
+      layout(location=1) in vec4 a_color;
+      uniform vec2 u_center;
+      uniform vec2 u_scale;
+      out vec4 surface;
+      void main() {
+        vec2 ndc = (a_pos.xy - u_center) * u_scale;
+        gl_Position = vec4(ndc, -a_pos.z / 524288.0, 1.0);
+        surface = a_color;
+      }`,
+      `#version 300 es
+      precision highp float;
+      in vec4 surface;
+      out vec4 pixel;
+      void main() { pixel = surface; }`
+    );
+
+    // Pass 2: 原版调色板梯度 + 建筑/道路/地形轮廓描边（与原版 Ic.paint 完全一致）
+    paintProg = compileProgram(
+      `#version 300 es
+      precision highp float;
+      void main() {
+        vec2 uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+        gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+      }`,
+      `#version 300 es
+      precision highp float;
+      uniform highp sampler2D surfaces;
+      uniform highp sampler2D heights;
+      uniform vec3 palette[36];
+      uniform vec3 local;
+      out vec4 result;
+      const ivec2 dx = ivec2(1, 0), dy = ivec2(0, 1);
+
+      float border(ivec2 p, vec4 surface, float z) {
+        vec4 other = texelFetch(surfaces, p, 0) * 255.0;
+        if (surface.a < 4.5 && other.a < 4.5) return 0.0;
+        if (abs(z - texelFetch(heights, p, 0).r) > 922.0 / 1048576.0) return 18.0;
+        if (abs(other.a - surface.a) > 0.5) return min(other.a, surface.a) < 47.5 ? 9.0 : 5.0;
+        return surface.a > 207.5 ? min(abs(other.r - surface.r), 15.0) : 0.0;
+      }
+
+      void main() {
+        ivec2 p = ivec2(gl_FragCoord.xy);
+        vec4 s = texelFetch(surfaces, p, 0) * 255.0;
+        vec3 rgb = s.rgb;
+        if (s.a < 47.5) {
+          int band = s.a < 4.5 ? 0 : (s.a < 17.5 ? 1 : (s.a < 18.5 ? 2 : 3));
+          float t = min(8.0, length(local.xy + gl_FragCoord.xy * local.z) * 0.001);
+          int k = min(7, int(t));
+          int idx = band * 9 + k;
+          rgb = mix(palette[idx], palette[idx + 1], t - float(k));
+        }
+        float z = texelFetch(heights, p, 0).r;
+        float line = max(
+          max(border(p - dx, s, z), border(p + dx, s, z)),
+          max(border(p - dy, s, z), border(p + dy, s, z))
+        );
+        result = vec4((rgb - line) / 255.0, 1.0);
+      }`
+    );
+
+    const dv = new DataView(meshBuffer);
+    z2VertCount = dv.getUint32(4, true);
+    paletteOrigin = [dv.getFloat32(8, true), dv.getFloat32(12, true)];
+    const palBytes = new Uint8Array(meshBuffer, 16, 108);
+    for (let i = 0; i < 108; i++) paletteArr[i] = palBytes[i];
+
+    z2Vao = createVaoFromBytes(new Uint8Array(meshBuffer, 124));
+
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DITHER);
+    gl.depthFunc(gl.LEQUAL);
+
+    gl.useProgram(paintProg);
+    gl.uniform1i(gl.getUniformLocation(paintProg, "surfaces"), 0);
+    gl.uniform1i(gl.getUniformLocation(paintProg, "heights"), 1);
+    gl.uniform3fv(gl.getUniformLocation(paintProg, "palette"), paletteArr);
+  }
+
+  function requestZ6Block(key) {
+    if (z6GpuCache.has(key) || z6Pending.has(key)) return;
+    z6Pending.add(key);
+    fetch(`/api/block/${key}`)
+      .then(r => r.ok ? r.arrayBuffer() : null)
+      .then(buf => {
+        z6Pending.delete(key);
+        if (!buf || !gl) return;
+        const count = new DataView(buf).getUint32(0, true);
+        const vao = createVaoFromBytes(new Uint8Array(buf, 4));
+        z6GpuCache.set(key, { vao, count });
+        needsRender = true;
+      })
+      .catch(() => z6Pending.delete(key));
+  }
+
+  function getVisibleLandmarks() {
+    const list = [];
+    const useSearch = searchHighlightIds !== null;
+    for (const lm of allLandmarks) {
+      if (useSearch) {
+        if (!searchHighlightIds.has(lm.id)) continue;
+      } else {
+        if (!selectedCats.has(lm.cid)) continue;
+      }
+      const isDone = collected.has(lm.id);
+      if (statusFilter === "done" && !isDone) continue;
+      if (statusFilter === "todo" && isDone) continue;
+      list.push(lm);
+    }
+    return list;
+  }
+
+  function renderFrame() {
+    requestAnimationFrame(renderFrame);
+
+    if (targetCam) {
+      const k = 0.22;
+      camX += (targetCam.x - camX) * k;
+      camY += (targetCam.y - camY) * k;
+      camZoom += (targetCam.zoom - camZoom) * k;
+      needsRender = true;
+      if (Math.abs(targetCam.x - camX) < 0.5 && Math.abs(targetCam.y - camY) < 0.5 && Math.abs(targetCam.zoom - camZoom) / camZoom < 0.004) {
+        camX = targetCam.x; camY = targetCam.y; camZoom = targetCam.zoom;
+        targetCam = null;
+      }
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = uiCanvas.clientWidth, h = uiCanvas.clientHeight;
+    const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
+    if (glCanvas.width !== pw || glCanvas.height !== ph) {
+      glCanvas.width = pw; glCanvas.height = ph;
+      uiCanvas.width = pw; uiCanvas.height = ph;
+      needsRender = true;
+    }
+
+    if (!needsRender) return;
+    needsRender = false;
+
+    // 1. 原版双通道 WebGL2 渲染
+    if (gl && z2Vao) {
+      ensureFbo(pw, ph);
+      const [wxMin, wyMin] = screenToWorld(0, 0);
+      const [wxMax, wyMax] = screenToWorld(w, h);
+
+      // 当放大到一定程度时，自动按需流式加载并绘制 z=6 最高精度原图分块
+      let useZ6 = false;
+      const visibleZ6 = [];
+      if (camZoom >= 0.14 && z6BlocksMeta.length > 0) {
+        let allReady = true;
+        for (const b of z6BlocksMeta) {
+          if (b.x1 < wxMin || b.x0 > wxMax || b.y1 < wyMin || b.y0 > wyMax) continue;
+          const gpu = z6GpuCache.get(b.key);
+          if (gpu) visibleZ6.push(gpu);
+          else { allReady = false; requestZ6Block(b.key); }
+        }
+        if (visibleZ6.length > 0 && allReady) useZ6 = true;
+      }
+      activeLodText = useZ6 ? `原图最高精度 LOD6 (${visibleZ6.length}块)` : "矢量概览 LOD2";
+
+      // Pass 1 -> FBO
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, pw, ph);
+      gl.enable(gl.DEPTH_TEST);
+      gl.clearColor(0, 0, 0, 4 / 255);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      gl.useProgram(geoProg);
+      gl.uniform2f(gl.getUniformLocation(geoProg, "u_center"), camX, camY);
+      gl.uniform2f(gl.getUniformLocation(geoProg, "u_scale"), (2 * camZoom) / w, (-2 * camZoom) / h);
+
+      if (useZ6) {
+        for (const blk of visibleZ6) {
+          gl.bindVertexArray(blk.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, blk.count);
+        }
+      } else {
+        gl.bindVertexArray(z2Vao);
+        gl.drawArrays(gl.TRIANGLES, 0, z2VertCount);
+      }
+      gl.bindVertexArray(null);
+
+      // Pass 2 -> 屏幕（原版调色板 + 描边轮廓）
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, pw, ph);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(paintProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, colorTex);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, depthTex);
+      // gl_FragCoord.x = 0 -> wxMin, gl_FragCoord.y = 0 (底部) -> wyMax
+      const worldPerPhysPx = 1.0 / (camZoom * dpr);
+      gl.uniform3f(
+        gl.getUniformLocation(paintProg, "local"),
+        wxMin - paletteOrigin[0],
+        paletteOrigin[1] - wyMax,
+        worldPerPhysPx
+      );
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    // 2. 2D 叠加层：区域地名 + 原版分类图标标点
+    uiCtx.save();
+    uiCtx.scale(dpr, dpr);
+    uiCtx.clearRect(0, 0, w, h);
+
+    if (showAreas && mapData) {
+      uiCtx.textAlign = "center";
+      uiCtx.textBaseline = "middle";
+      const fs = Math.max(13, Math.min(22, 13 + camZoom * 16));
+      uiCtx.font = `700 ${fs.toFixed(0)}px "Microsoft YaHei", sans-serif`;
+      uiCtx.lineWidth = 4;
+      uiCtx.strokeStyle = "#0F0B09";
+      uiCtx.fillStyle = "#E2FFB6";
+      for (const a of mapData.areas) {
+        const [sx, sy] = worldToScreen(a.wx, a.wy);
+        if (sx < -120 || sx > w + 120 || sy < -40 || sy > h + 40) continue;
+        uiCtx.strokeText(a.name, sx, sy);
+        uiCtx.fillText(a.name, sx, sy);
+      }
+    }
+
+    const visList = getVisibleLandmarks();
+    let selectedObj = null;
+    for (const lm of visList) {
+      if (lm.id === selectedId) { selectedObj = lm; continue; }
+      drawMarker(lm, false);
+    }
+    if (!selectedObj && selectedId !== null) {
+      selectedObj = allLandmarks.find(l => l.id === selectedId);
+    }
+    if (selectedObj) drawMarker(selectedObj, true);
+
+    uiCtx.restore();
+    hud.textContent = `${activeLodText} | 显示 ${visList.length} 点`;
+  }
+
+  function drawMarker(lm, isSelected) {
+    const w = uiCanvas.clientWidth, h = uiCanvas.clientHeight;
+    const [sx, sy] = worldToScreen(lm.wx, lm.wy);
+    if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) return;
+
+    const isDone = collected.has(lm.id);
+    const isHover = lm.id === hoveredId;
+    const icon = iconImages.get(lm.cid);
+    const size = isSelected ? 30 : (isHover ? 28 : 24);
+
+    if (isSelected) {
+      uiCtx.beginPath();
+      uiCtx.arc(sx, sy, 22, 0, Math.PI * 2);
+      uiCtx.fillStyle = "rgba(240, 192, 90, 0.25)";
+      uiCtx.fill();
+      uiCtx.lineWidth = 2.5;
+      uiCtx.strokeStyle = "#f0c05a";
+      uiCtx.stroke();
+    }
+
+    uiCtx.save();
+    if (isDone && !isSelected) uiCtx.globalAlpha = 0.42;
+    if (icon && icon.complete && icon.naturalWidth > 0) {
+      uiCtx.drawImage(icon, sx - size / 2, sy - size / 2, size, size);
+    } else {
+      uiCtx.beginPath();
+      uiCtx.arc(sx, sy, size / 3, 0, Math.PI * 2);
+      uiCtx.fillStyle = isSelected ? "#f0c05a" : "#ff5252";
+      uiCtx.fill();
+      uiCtx.lineWidth = 2;
+      uiCtx.strokeStyle = "#fff";
+      uiCtx.stroke();
+    }
+    uiCtx.restore();
+
+    if (showMarkerNames || isSelected || (searchHighlightIds && searchHighlightIds.size <= 20)) {
+      uiCtx.font = `${isSelected ? "700" : "600"} 12px "Microsoft YaHei", sans-serif`;
+      uiCtx.textAlign = "center";
+      uiCtx.textBaseline = "top";
+      const tw = uiCtx.measureText(lm.name).width;
+      const bx = sx - tw / 2 - 6, by = sy + size / 2 + 3;
+      uiCtx.fillStyle = "rgba(15, 11, 9, 0.88)";
+      uiCtx.fillRect(bx, by, tw + 12, 19);
+      uiCtx.strokeStyle = isSelected ? "#f0c05a" : "#292614";
+      uiCtx.lineWidth = 1.2;
+      uiCtx.strokeRect(bx, by, tw + 12, 19);
+      uiCtx.fillStyle = isSelected ? "#ffe399" : "#F3FFE1";
+      uiCtx.fillText(lm.name, sx, by + 3);
+    }
+  }
+
+  // ============ 左侧分类目录渲染（含保底总计数与整体/小组完成度） ============
+  function renderCatalogSidebar() {
+    const catTotal = new Map();
+    const catDone = new Map();
+    for (const lm of allLandmarks) {
+      catTotal.set(lm.cid, (catTotal.get(lm.cid) || 0) + 1);
+      if (collected.has(lm.id)) {
+        catDone.set(lm.cid, (catDone.get(lm.cid) || 0) + 1);
+      }
+    }
+
+    // 单个子分类有效完成数 = max(存档保底计数, 手动勾选数)
+    const effectiveFor = (cid, fallbackTotal) => {
+      const ct = catTotal.get(cid) || fallbackTotal || 0;
+      const manual = catDone.get(cid) || 0;
+      const floor = Number(categoryFloors[String(cid)] || 0);
+      const eff = Math.min(ct || Math.max(manual, floor), Math.max(manual, floor));
+      return { ct, manual, floor, eff, usingFloor: floor > manual };
+    };
+
+    let overallTotal = 0;
+    let overallDone = 0;
+    catalogScroll.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (const grp of mapData.groups) {
+      const wrap = document.createElement("div");
+      wrap.className = "cat-group";
+      const allInGrpSelected = grp.catalogs.every(c => selectedCats.has(c.id));
+
+      let grpTotal = 0, grpDone = 0;
+      for (const c of grp.catalogs) {
+        const st = effectiveFor(c.id, c.count);
+        grpTotal += st.ct;
+        grpDone += st.eff;
+      }
+      overallTotal += grpTotal;
+      overallDone += grpDone;
+      const grpPct = grpTotal > 0 ? (grpDone / grpTotal) * 100 : 0;
+      const grpAllDone = grpTotal > 0 && grpDone >= grpTotal;
+
+      const title = document.createElement("div");
+      title.className = "cat-group-title";
+      title.innerHTML = `
+        <span class="cat-group-left">
+          <span>${grp.groupName}</span>
+          <span class="cat-group-prog${grpAllDone ? " all-done" : ""}">${grpDone}/${grpTotal} (${grpPct.toFixed(1)}%)</span>
+        </span>
+        <span class="cat-group-toggle">${allInGrpSelected ? "取消本组" : "全选本组"}</span>
+      `;
+      title.querySelector(".cat-group-toggle").onclick = () => {
+        searchHighlightIds = null;
+        if (allInGrpSelected) grp.catalogs.forEach(c => selectedCats.delete(c.id));
+        else grp.catalogs.forEach(c => selectedCats.add(c.id));
+        renderCatalogSidebar();
+        needsRender = true;
+      };
+      wrap.appendChild(title);
+
+      const bar = document.createElement("div");
+      bar.className = "prog-track thin";
+      bar.innerHTML = `<div class="prog-fill" style="width:${grpPct.toFixed(2)}%"></div>`;
+      wrap.appendChild(bar);
+
+      const grid = document.createElement("div");
+      grid.className = "cat-grid";
+      for (const c of grp.catalogs) {
+        const { ct, manual, floor, eff, usingFloor } = effectiveFor(c.id, c.count);
+        const cAllDone = ct > 0 && eff >= ct;
+        const el = document.createElement("div");
+        el.className = "cat-item" + (selectedCats.has(c.id) ? " active" : "");
+        const cntTitle = usingFloor
+          ? `存档保底计数 ${floor}，当前手动勾选 ${manual}（手动超过 ${floor} 后自动递增）`
+          : `已完成 ${eff} / ${ct}`;
+        const cntCls = cAllDone ? " all-done" : (usingFloor ? " floor-hint" : "");
+        el.innerHTML = `<img src="${c.icon}" alt="" /><span class="cat-item-name" title="${c.name}">${c.name}</span><span class="cat-item-cnt${cntCls}" title="${cntTitle}">${eff}/${ct}${usingFloor ? "*" : ""}</span>`;
+        el.onclick = () => {
+          searchHighlightIds = null;
+          if (selectedCats.has(c.id)) selectedCats.delete(c.id);
+          else selectedCats.add(c.id);
+          renderCatalogSidebar();
+          needsRender = true;
+        };
+        grid.appendChild(el);
+      }
+      wrap.appendChild(grid);
+      frag.appendChild(wrap);
+    }
+    catalogScroll.appendChild(frag);
+
+    const overallPct = overallTotal > 0 ? (overallDone / overallTotal) * 100 : 0;
+    document.getElementById("totalStat").textContent = `总进度 ${overallDone} / ${overallTotal}`;
+    document.getElementById("overallPct").textContent = `${overallPct.toFixed(1)}%`;
+    document.getElementById("overallBarFill").style.width = `${overallPct.toFixed(2)}%`;
+
+    // 刷新顶部奖杯 / Xbox 成就摘要条（自动区分平台）
+    const ts = saveReport && saveReport.trophies && saveReport.trophies.summary;
+    const stripEl = document.getElementById("trophyStripContent");
+    const tabBtn = document.getElementById("smTrophyTabBtn");
+    if (ts && stripEl) {
+      const isXbox = (saveReport.platform || "xbox") === "xbox";
+      if (tabBtn) tabBtn.textContent = isXbox ? `Xbox 成就 (${ts.total})` : `PS5 奖杯 (${ts.total})`;
+      if (isXbox) {
+        stripEl.innerHTML = `
+          <span style="display:flex;align-items:center;gap:6px;color:#6be05a;font-weight:600;">
+            ${svgIcon("xbox", 15)} Xbox 成就
+          </span>
+          <span style="color:#cfd5e3;"><b style="color:#6be05a;">${ts.doneTotal}/${ts.total}</b> · ${ts.doneGamerscore || 0}/${ts.totalGamerscore || 1000}G</span>
+        `;
+      } else {
+        stripEl.innerHTML = `
+          <span class="tr-p">${svgIcon("trophy", 13)} 白金 <b>${ts.doneByGrade.platinum}/${ts.totalByGrade.platinum}</b></span>
+          <span class="tr-g">金 <b>${ts.doneByGrade.gold}/${ts.totalByGrade.gold}</b></span>
+          <span class="tr-s">银 <b>${ts.doneByGrade.silver}/${ts.totalByGrade.silver}</b></span>
+          <span class="tr-b">铜 <b>${ts.doneByGrade.bronze}/${ts.totalByGrade.bronze}</b></span>
+        `;
+      }
+    }
+  }
+
+  // ============ 底部搜索逻辑 ============
+  let lastSearchMatches = [];
+  function runSearch() {
+    const kw = searchInput.value.trim().toLowerCase();
+    searchClear.style.display = kw ? "block" : "none";
+    if (!kw) {
+      searchPopup.style.display = "none";
+      searchHighlightIds = null;
+      needsRender = true;
+      return;
+    }
+    const tokens = kw.split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const lm of allLandmarks) {
+      let s = 0;
+      if (lm._nl === kw) s = 100;
+      else if (lm._nl.startsWith(kw)) s = 80;
+      else if (lm._nl.includes(kw)) s = 60;
+      else if (tokens.every(t => lm._nl.includes(t))) s = 50;
+      else if (lm._cl.includes(kw)) s = 30;
+      else if (lm._dl.includes(kw)) s = 20;
+      if (s > 0) scored.push([s, lm]);
+    }
+    scored.sort((a, b) => b[0] - a[0] || a[1].name.length - b[1].name.length);
+    lastSearchMatches = scored.map(x => x[1]);
+
+    spCount.textContent = `找到 ${lastSearchMatches.length} 个匹配点位`;
+    spList.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (const lm of lastSearchMatches.slice(0, 80)) {
+      const row = document.createElement("div");
+      row.className = "sp-item";
+      row.innerHTML = `
+        <img src="/api/icon/${lm.cid}.png" alt="" />
+        <div class="sp-info">
+          <div class="sp-name">${lm.name}</div>
+          <div class="sp-sub">${lm.nearText}</div>
+        </div>
+        <span class="sp-cat">${lm.cat}</span>
+      `;
+      row.onclick = () => {
+        selectedCats.add(lm.cid);
+        renderCatalogSidebar();
+        openDetail(lm, true);
+        searchPopup.style.display = "none";
+      };
+      frag.appendChild(row);
+    }
+    spList.appendChild(frag);
+    searchPopup.style.display = "flex";
+  }
+
+  function openDetail(lm, fly = false) {
+    selectedId = lm.id;
+    if (fly) targetCam = { x: lm.wx, y: lm.wy, zoom: Math.max(camZoom, 0.45) };
+
+    document.getElementById("dpTitle").textContent = lm.name;
+    document.getElementById("dpIcon").src = `/api/icon/${lm.cid}.png`;
+    document.getElementById("dpMeta").textContent = `${lm.grp ? lm.grp + " → " : ""}${lm.cat}`;
+    document.getElementById("dpLoc").textContent = `位置参考：${lm.nearText}`;
+    document.getElementById("dpDesc").textContent = cleanHtml(lm.desc) || "（页面暂无补充说明）";
+    document.getElementById("dpCoord").textContent = `ID: ${lm.id} | x=${lm.x.toFixed(4)}, y=${lm.y.toFixed(4)}`;
+    document.getElementById("dpWebLink").href =
+      `https://www.gamersky.com/tools/map/gta6/?mapId=${mapData.mapId}&name=${encodeURIComponent(lm.name)}`;
+    document.getElementById("dpLocateBtn").onclick = () => {
+      targetCam = { x: lm.wx, y: lm.wy, zoom: Math.max(camZoom, 0.55) };
+    };
+
+    const doneBtn = document.getElementById("dpDoneBtn");
+    const updateDoneBtn = () => {
+      const isDone = collected.has(lm.id);
+      doneBtn.textContent = isDone ? "✓ 已完成该点位" : "✓ 完成该点位";
+      doneBtn.className = "dp-done-btn" + (isDone ? " done" : "");
+    };
+    updateDoneBtn();
+    doneBtn.onclick = () => {
+      if (collected.has(lm.id)) collected.delete(lm.id);
+      else collected.add(lm.id);
+      saveProgress();
+      updateDoneBtn();
+      renderCatalogSidebar();
+      needsRender = true;
+    };
+
+    detailPopup.style.display = "flex";
+    needsRender = true;
+  }
+
+  function fitLandmarks(list) {
+    if (!list.length) return;
+    if (list.length === 1) { targetCam = { x: list[0].wx, y: list[0].wy, zoom: 0.48 }; return; }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const lm of list) {
+      if (lm.wx < minX) minX = lm.wx; if (lm.wx > maxX) maxX = lm.wx;
+      if (lm.wy < minY) minY = lm.wy; if (lm.wy > maxY) maxY = lm.wy;
+    }
+    const w = uiCanvas.clientWidth, h = uiCanvas.clientHeight;
+    const zoom = Math.min((w * 0.65) / Math.max(400, maxX - minX), (h * 0.65) / Math.max(400, maxY - minY), 0.55);
+    targetCam = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom: Math.max(0.04, zoom) };
+  }
+
+  function resetFullView() {
+    const [bx0, by0, bx1, by1] = bounds;
+    const w = uiCanvas.clientWidth, h = uiCanvas.clientHeight;
+    const zoom = Math.min((w * 0.88) / (bx1 - bx0), (h * 0.88) / (by1 - by0));
+    targetCam = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2, zoom };
+  }
+
+  // ============ 鼠标与滚轮交互 ============
+  let isDragging = false, dragMoved = false, lastX = 0, lastY = 0;
+
+  function pickMarker(mx, my) {
+    const vis = getVisibleLandmarks();
+    let best = null, bestD = 16;
+    for (const lm of vis) {
+      const [sx, sy] = worldToScreen(lm.wx, lm.wy);
+      const d = Math.hypot(sx - mx, sy - my);
+      if (d < bestD) { bestD = d; best = lm; }
+    }
+    return best;
+  }
+
+  uiCanvas.addEventListener("mousedown", e => {
+    isDragging = true; dragMoved = false; lastX = e.clientX; lastY = e.clientY;
+    targetCam = null;
+    uiCanvas.classList.add("dragging");
+  });
+
+  window.addEventListener("mousemove", e => {
+    if (isDragging) {
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+      camX -= dx / camZoom; camY -= dy / camZoom;
+      lastX = e.clientX; lastY = e.clientY;
+      needsRender = true;
+      tooltip.style.display = "none";
+      return;
+    }
+    const rect = uiCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const hit = pickMarker(mx, my);
+    if (hit) {
+      hoveredId = hit.id;
+      uiCanvas.style.cursor = "pointer";
+      tooltip.textContent = `${hit.name} [${hit.cat}]`;
+      tooltip.style.left = (mx + 14) + "px";
+      tooltip.style.top = (my - 14) + "px";
+      tooltip.style.display = "block";
+      needsRender = true;
+    } else if (hoveredId !== null) {
+      hoveredId = null;
+      uiCanvas.style.cursor = "grab";
+      tooltip.style.display = "none";
+      needsRender = true;
+    }
+  });
+
+  window.addEventListener("mouseup", e => {
+    if (!isDragging) return;
+    isDragging = false;
+    uiCanvas.classList.remove("dragging");
+    if (!dragMoved) {
+      const rect = uiCanvas.getBoundingClientRect();
+      const hit = pickMarker(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit) openDetail(hit, false);
+    }
+  });
+
+  uiCanvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    targetCam = null;
+    const rect = uiCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const [wx0, wy0] = screenToWorld(mx, my);
+    camZoom = Math.max(0.025, Math.min(8.0, camZoom * (e.deltaY < 0 ? 1.24 : 1 / 1.24)));
+    const [wx1, wy1] = screenToWorld(mx, my);
+    camX += wx0 - wx1; camY += wy0 - wy1;
+    needsRender = true;
+  }, { passive: false });
+
+  // ============ 按钮事件 ============
+  collapseBtn.onclick = () => {
+    const isCollapsed = sidebar.classList.toggle("collapsed");
+    document.body.classList.toggle("sidebar-open", !isCollapsed);
+    collapseBtn.textContent = isCollapsed ? "展开 »" : "« 收起";
+  };
+  document.getElementById("toggleNamesBtn").onclick = (e) => {
+    showMarkerNames = !showMarkerNames;
+    e.currentTarget.textContent = `显示标点名称：${showMarkerNames ? "开" : "关"}`;
+    needsRender = true;
+  };
+  document.getElementById("clearDoneBtn").onclick = () => {
+    if (!confirm("确定清空所有已标记完成的点位进度吗？")) return;
+    collected.clear();
+    saveProgress();
+    renderCatalogSidebar();
+    needsRender = true;
+  };
+  document.querySelectorAll("#statusSeg .seg-btn").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      statusFilter = btn.dataset.mode;
+      needsRender = true;
+    };
+  });
+  document.getElementById("selectAllBtn").onclick = () => {
+    searchHighlightIds = null;
+    for (const g of mapData.groups) for (const c of g.catalogs) selectedCats.add(c.id);
+    renderCatalogSidebar();
+    needsRender = true;
+  };
+  document.getElementById("clearAllBtn").onclick = () => {
+    searchHighlightIds = null;
+    selectedCats.clear();
+    renderCatalogSidebar();
+    needsRender = true;
+  };
+
+  searchInput.addEventListener("input", runSearch);
+  searchInput.addEventListener("focus", () => { if (searchInput.value.trim()) searchPopup.style.display = "flex"; });
+  searchClear.onclick = () => { searchInput.value = ""; runSearch(); searchInput.focus(); };
+  document.getElementById("spCloseBtn").onclick = () => { searchPopup.style.display = "none"; };
+  document.getElementById("spShowAllBtn").onclick = () => {
+    if (!lastSearchMatches.length) return;
+    searchHighlightIds = new Set(lastSearchMatches.map(l => l.id));
+    searchPopup.style.display = "none";
+    fitLandmarks(lastSearchMatches);
+    needsRender = true;
+  };
+  document.getElementById("dpClose").onclick = () => { detailPopup.style.display = "none"; selectedId = null; needsRender = true; };
+  document.getElementById("zoomInBtn").onclick = () => { targetCam = { x: camX, y: camY, zoom: Math.min(8, camZoom * 1.6) }; };
+  document.getElementById("zoomOutBtn").onclick = () => { targetCam = { x: camX, y: camY, zoom: Math.max(0.025, camZoom / 1.6) }; };
+  document.getElementById("resetBtn").onclick = resetFullView;
+  document.getElementById("toggleAreasBtn").onclick = (e) => {
+    showAreas = !showAreas;
+    e.currentTarget.classList.toggle("active", showAreas);
+    needsRender = true;
+  };
+  const saveModal = document.getElementById("saveModal");
+  document.getElementById("smClose").onclick = () => { saveModal.style.display = "none"; };
+  saveModal.onclick = (e) => { if (e.target === saveModal) saveModal.style.display = "none"; };
+
+  function fmtMoney(n) { return "$" + Number(n || 0).toLocaleString("en-US"); }
+
+  function svgIcon(kind, size = 16) {
+    const map = {
+      xbox: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm4.8 4.4c1.3 1.4 2.1 3.3 2.1 5.4 0 1.4-.4 2.8-1 3.9-.6-1.9-2.2-4.6-4.2-6.7 1.1-1.1 2.2-2 3.1-2.6zM12 4.1c1.3 0 2.5.3 3.6.9-.9.6-2 1.5-3.6 3-1.6-1.5-2.7-2.4-3.6-3 1.1-.6 2.3-.9 3.6-.9zM7.2 6.4c.9.6 2 1.5 3.1 2.6-2 2.1-3.6 4.8-4.2 6.7-.6-1.1-1-2.5-1-3.9 0-2.1.8-4 2.1-5.4zM12 19.9c-1.8 0-3.4-.6-4.7-1.6.7-2 2.5-4.8 4.7-6.8 2.2 2 4 4.8 4.7 6.8-1.3 1-2.9 1.6-4.7 1.6z"/></svg>`,
+      trophy: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg>`,
+      health: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#ff6b81"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`,
+      stamina: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#f5c542"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>`,
+      focus: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#70e1f5"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>`,
+      workout: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#ffa94d"><path d="M20.57 14.86L22 13.43 20.57 12 17 15.57 8.43 7 12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43L22 16.29z"/></svg>`,
+      meditate: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#a29bfe"><path d="M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 12c-1.5 0-2.8-.6-3.8-1.5L13.5 13H15v-2h-6v2h1.5l-1.7 1.5C7.8 15.4 6.5 16 5 16v2c2.1 0 4-.9 5.3-2.3L12 14.2l1.7 1.5C15 17.1 16.9 18 19 18v-2z"/></svg>`,
+      money: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#6ad391"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>`,
+      weapon: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#b8c0d2"><path d="M2 7h15l2 2h3v3h-3l-2 1h-4l-1.5 5H8l1.2-5H6l-1 2H2V7z"/></svg>`,
+      car: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#f0c05a"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.08-5.99zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg>`,
+    };
+    return map[kind] || map.trophy;
+  }
+
+  function skillIconKey(id) {
+    if (id.includes("health")) return "health";
+    if (id.includes("stamina")) return "stamina";
+    if (id.includes("focus")) return "focus";
+    if (id.includes("workout")) return "workout";
+    return "meditate";
+  }
+
+  function renderSaveModalBody() {
+    const smBody = document.getElementById("smBody");
+    const rep = saveReport;
+    if (!rep || !rep.slot) {
+      document.getElementById("smTitle").textContent = "存档档案";
+      document.getElementById("smSub").textContent = "尚未导入主机存档";
+      smBody.innerHTML = "<div style='color:#9aa0ae;font-size:13px;'>请点击右上角「↻ 重新导入存档」或运行 import_save.py。</div>";
+      return;
+    }
+    const isXbox = (rep.platform || "xbox") === "xbox";
+    const platName = isXbox ? "Xbox" : "PS5";
+    document.getElementById("smTitle").textContent = `${platName} 存档档案：${rep.slot}「${rep.title}」`;
+    document.getElementById("smSub").textContent =
+      `官方总完成度 ${rep.overallPercent}% | 主线 ${rep.storyPercent}% | 精准点位 ${rep.mappedToMapCount} 个 + 保底计数 ${Object.keys(rep.categoryFloors || {}).length} 类 | ${rep.parsedAt}`;
+
+    if (activeSaveTab === "overview") {
+      const rows = (rep.checklist || []).map(row => {
+        const valStr = row.unit === "percent" ? `${Number(row.value).toFixed(1)}%` : (row.of ? `${row.value} / ${row.of}` : `${row.value}`);
+        return `<div class="sm-row${row.done ? " done" : ""}">
+          <div class="sm-row-top"><span class="sm-row-name">${row.label}</span><span class="sm-row-val">${valStr} (${row.percent}%)</span></div>
+          <div class="prog-track thin" style="margin:0;"><div class="prog-fill" style="width:${Math.min(100, row.percent)}%"></div></div>
+        </div>`;
+      }).join("");
+      smBody.innerHTML = `<div class="sm-grid">${rows}</div>`;
+      return;
+    }
+
+    if (activeSaveTab === "character") {
+      const p = rep.profile || {};
+      const pt = p.playtimeHours || {};
+      const charsHtml = `<div class="sm-grid" style="margin-bottom:10px;">
+        <div class="sm-char-banner">
+          <img class="sm-avatar" src="/api/sg-art/lucia-avatar-256.webp" alt="露西亚" />
+          <div class="sm-flex1">
+            <div class="sm-row-name" style="font-size:14px;">露西亚 (Lucia)</div>
+            <div class="sm-row-sub">游玩时长：<b>${pt.lucia || 0} 小时</b> · 衣柜：${(rep.wardrobe && rep.wardrobe.lucia && rep.wardrobe.lucia.ownedClothing) || 0} 件</div>
+          </div>
+        </div>
+        <div class="sm-char-banner">
+          <img class="sm-avatar" src="/api/sg-art/jason-avatar-256.webp" alt="杰森" />
+          <div class="sm-flex1">
+            <div class="sm-row-name" style="font-size:14px;">杰森 (Jason)</div>
+            <div class="sm-row-sub">游玩时长：<b>${pt.jason || 0} 小时</b> · 衣柜：${(rep.wardrobe && rep.wardrobe.jason && rep.wardrobe.jason.ownedClothing) || 0} 件</div>
+          </div>
+        </div>
+      </div>`;
+      const kpis = `<div class="sm-grid-3">
+        <div class="sm-kpi"><div class="sm-kpi-num">${pt.total || 0} 小时</div><div class="sm-kpi-lbl">累计游玩时长</div></div>
+        <div class="sm-kpi"><div class="sm-kpi-num">${p.distanceKm || 0} km</div><div class="sm-kpi-lbl">累计行程距离</div></div>
+        <div class="sm-kpi"><div class="sm-kpi-num">第 ${p.chapter || "-"} 章</div><div class="sm-kpi-lbl">已销赃载具 ${p.vehiclesFencedCount || 0} 辆</div></div>
+      </div>`;
+      const earnHtml = (p.earnings || []).map(e => `
+        <div class="sm-row sm-media-row">
+          <div class="sm-svg-ico">${svgIcon("money", 18)}</div>
+          <div class="sm-flex1">
+            <div class="sm-row-top"><span class="sm-row-name">${e.label}</span><span class="sm-row-val">${fmtMoney(e.total)}</span></div>
+            <div class="sm-row-sub">露西亚 ${fmtMoney(e.lucia)} &nbsp;|&nbsp; 杰森 ${fmtMoney(e.jason)}</div>
+          </div>
+        </div>`).join("");
+      const fenceHtml = (p.fenced || []).map(f => `
+        <div class="sm-row${f.total >= f.target && f.target > 0 ? " done" : ""}">
+          <div class="sm-row-top"><span class="sm-row-name">${f.label}</span><span class="sm-row-val">${fmtMoney(f.total)} / ${fmtMoney(f.target)}</span></div>
+          <div class="sm-row-sub">露西亚 ${fmtMoney(f.lucia)} &nbsp;|&nbsp; 杰森 ${fmtMoney(f.jason)}</div>
+        </div>`).join("");
+      const skillHtml = (p.skills || []).map(s => `
+        <div class="sm-row sm-media-row">
+          <div class="sm-svg-ico">${svgIcon(skillIconKey(s.id), 17)}</div>
+          <div class="sm-flex1">
+            <div class="sm-row-top"><span class="sm-row-name">${s.label}</span><span class="sm-row-val">${s.total}</span></div>
+            <div class="sm-row-sub">露西亚 ${s.lucia} &nbsp;|&nbsp; 杰森 ${s.jason}</div>
+          </div>
+        </div>`).join("");
+      smBody.innerHTML = `${charsHtml}${kpis}<div class="sm-sec-title">金钱收入统计</div><div class="sm-grid">${earnHtml}</div><div class="sm-sec-title">黑市销赃进度</div><div class="sm-grid">${fenceHtml}</div><div class="sm-sec-title">角色属性与训练</div><div class="sm-grid">${skillHtml}</div>`;
+      return;
+    }
+
+    if (activeSaveTab === "trophies") {
+      const tr = rep.trophies || { summary: {}, items: [] };
+      const gradeCN = { platinum: "白金", gold: "黄金", silver: "白银", bronze: "青铜" };
+      const gradeColor = { platinum: "#9be7ff", gold: "#f5c542", silver: "#d5dce8", bronze: "#e09c69" };
+      const stateCN = { done: "已解锁", partial: "进行中", none: "未开始", untracked: isXbox ? "Xbox 主机统计" : "PS5 主机统计" };
+
+      let pills = "";
+      let filtered = tr.items;
+      if (isXbox) {
+        const filters = [
+          ["all", `全部成就 (${tr.items.length})`],
+          ["done", `已解锁 (${tr.items.filter(x => x.state === "done").length})`],
+          ["partial", `进行中 (${tr.items.filter(x => x.state === "partial").length})`],
+          ["none", "未开始"],
+        ];
+        if (!filters.some(f => f[0] === trophyGradeFilter)) trophyGradeFilter = "all";
+        pills = filters.map(([k, lbl]) =>
+          `<button class="sm-pill${trophyGradeFilter === k ? " active" : ""}" data-g="${k}">${lbl}</button>`
+        ).join("");
+        filtered = tr.items.filter(t => trophyGradeFilter === "all" || t.state === trophyGradeFilter);
+      } else {
+        pills = ["all", "platinum", "gold", "silver", "bronze"].map(g =>
+          `<button class="sm-pill${trophyGradeFilter === g ? " active" : ""}" data-g="${g}">${g === "all" ? `全部奖杯 (${tr.items.length})` : gradeCN[g]}</button>`
+        ).join("");
+        filtered = tr.items.filter(t => trophyGradeFilter === "all" || t.grade === trophyGradeFilter);
+      }
+
+      const list = filtered.map(t => {
+        const d = t.detail;
+        const pct = d && d.of ? Math.min(100, (d.value / d.of) * 100) : (t.state === "done" ? 100 : 0);
+        const detailStr = d ? `${d.unit === "percent" ? Number(d.value).toFixed(1) + "%" : d.value + " / " + d.of}` : stateCN[t.state] || t.state;
+        const cls = t.state === "done" ? "done" : (t.state === "partial" ? "partial" : "");
+        const icoHtml = t.icon
+          ? `<img class="sm-trophy-ico" src="${t.icon}" alt="" loading="lazy" />`
+          : (isXbox
+              ? `<div class="sm-svg-ico ${t.state === "done" ? "done" : "xbox"}">${svgIcon("xbox", 16)}</div>`
+              : `<div class="sm-svg-ico" style="color:${gradeColor[t.grade] || "#ccc"};">${svgIcon("trophy", 16)}</div>`);
+        const badgePrefix = isXbox
+          ? `<span class="sm-gscore">${t.gamerScore || 0}G</span>`
+          : `<span class="sm-tag" style="color:${gradeColor[t.grade] || "#ccc"};">${gradeCN[t.grade] || t.grade}</span>`;
+        const rateText = t.earnedRate ? ` · 全球达成率 ${t.earnedRate}` : "";
+        return `<div class="sm-row${t.state === "done" ? " done" : ""} sm-media-row">
+          ${icoHtml}
+          <div class="sm-flex1">
+            <div class="sm-row-top">
+              <span class="sm-row-name">${badgePrefix}${t.name}</span>
+              <span class="sm-tag ${cls}">${detailStr}</span>
+            </div>
+            <div class="sm-row-sub">${t.req}${rateText}</div>
+            ${d ? `<div class="prog-track thin" style="margin:6px 0 0;"><div class="prog-fill" style="width:${pct.toFixed(1)}%"></div></div>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+      smBody.innerHTML = `<div class="sm-filter-bar">${pills}</div><div class="sm-grid">${list}</div>`;
+      smBody.querySelectorAll(".sm-pill").forEach(b => {
+        b.onclick = () => { trophyGradeFilter = b.dataset.g; renderSaveModalBody(); };
+      });
+      return;
+    }
+
+    if (activeSaveTab === "weapons") {
+      const w = rep.weapons || {};
+      const ownedHtml = (w.owned || []).map(item => `
+        <div class="sm-row sm-media-row">
+          ${item.image ? `<img class="sm-thumb" src="${item.image}" alt="" />` : `<div class="sm-thumb" style="display:flex;align-items:center;justify-content:center;">${svgIcon("weapon", 26)}</div>`}
+          <div class="sm-flex1">
+            <div class="sm-row-top"><span class="sm-row-name">${item.label}</span><span class="sm-tag">${item.owner}</span></div>
+            <div class="sm-row-sub">${item.kind || item.type || "装备 / 武器"}</div>
+          </div>
+        </div>`).join("");
+      const discTags = (w.discoveredNames || []).map(n => `<span class="sm-tag done">${n}</span>`).join("");
+      smBody.innerHTML = `
+        <div class="sm-grid"><div class="sm-kpi"><div class="sm-kpi-num">${w.ownedCount || 0}</div><div class="sm-kpi-lbl">角色当前持有武器</div></div>
+        <div class="sm-kpi"><div class="sm-kpi-num">${w.compendiumDiscovered || 0} / ${w.compendiumTotal || 0}</div><div class="sm-kpi-lbl">武器图鉴已发现</div></div></div>
+        <div class="sm-sec-title">当前持有武器清单</div><div class="sm-grid">${ownedHtml}</div>
+        <div class="sm-sec-title">已解锁武器图鉴 (${(w.discoveredNames || []).length})</div><div>${discTags || "暂无"}</div>`;
+      return;
+    }
+
+    if (activeSaveTab === "vehicles") {
+      const v = rep.vehicles || {};
+      const garHtml = (v.garage || []).map(car => `
+        <div class="sm-row sm-media-row">
+          ${car.image ? `<img class="sm-thumb car" src="${car.image}" alt="" />` : `<div class="sm-thumb car" style="display:flex;align-items:center;justify-content:center;">${svgIcon("car", 26)}</div>`}
+          <div class="sm-flex1">
+            <div class="sm-row-top"><span class="sm-row-name">${car.label}</span><span class="sm-tag">${car.owner}</span></div>
+            <div class="sm-row-sub">存放：${car.where || car.storage || "车库"}${car.storage && car.storage !== car.where ? ` (${car.storage})` : ""}${car.modded ? " · 已改装" : ""}${car.tracked ? " · 已追踪" : ""}</div>
+          </div>
+        </div>`).join("");
+      const discTags = (v.discoveredNames || []).slice(0, 120).map(n => `<span class="sm-tag">${n}</span>`).join("");
+      smBody.innerHTML = `
+        <div class="sm-grid"><div class="sm-kpi"><div class="sm-kpi-num">${v.garageCount || 0}</div><div class="sm-kpi-lbl">车库当前实有载具</div></div>
+        <div class="sm-kpi"><div class="sm-kpi-num">${v.studiedCount || 0} (${v.compendiumPercent || 0}%)</div><div class="sm-kpi-lbl">基础车型图鉴已发现</div></div></div>
+        <div class="sm-sec-title">车库实有载具</div><div class="sm-grid">${garHtml || "<div class='sm-row-sub'>车库暂无车辆</div>"}</div>
+        <div class="sm-sec-title">已发现载具图鉴 (展示前 120 项)</div><div>${discTags}</div>`;
+      return;
+    }
+
+    if (activeSaveTab === "wardrobe") {
+      const wd = rep.wardrobe || {};
+      const lu = wd.lucia || {};
+      const ja = wd.jason || {};
+      const renderChar = (name, avatar, obj) => {
+        const cats = (obj.categories || []).map(([k, cnt]) => `<span class="sm-tag">${k} ${cnt}</span>`).join("");
+        return `<div class="sm-row">
+          <div class="sm-media-row" style="margin-bottom:8px;">
+            <img class="sm-avatar" src="${avatar}" alt="${name}" />
+            <div class="sm-flex1">
+              <div class="sm-row-top"><span class="sm-row-name">${name} 衣柜</span><span class="sm-row-val">${obj.ownedClothing || 0} 件服饰</span></div>
+              <div class="sm-row-sub">背包物品总数 ${obj.totalInventoryItems || 0}</div>
+            </div>
+          </div>
+          <div>${cats}</div>
+        </div>`;
+      };
+      const brands = Object.entries(wd.watchBrands || {}).map(([b, cnt]) => `<span class="sm-tag partial">${b}：${cnt}</span>`).join("");
+      smBody.innerHTML = `
+        <div class="sm-grid-3">
+          <div class="sm-kpi"><div class="sm-kpi-num">${lu.ownedClothing || 0}</div><div class="sm-kpi-lbl">露西亚已拥有服装</div></div>
+          <div class="sm-kpi"><div class="sm-kpi-num">${ja.ownedClothing || 0}</div><div class="sm-kpi-lbl">杰森已拥有服装</div></div>
+          <div class="sm-kpi"><div class="sm-kpi-num">${wd.watchesFound || 0} / ${wd.watchesTotal || 34}</div><div class="sm-kpi-lbl">奢侈手表发现</div></div>
+        </div>
+        <div class="sm-sec-title">角色衣柜明细 (总目录 ${wd.catalogTotal || 0} 件)</div>
+        <div class="sm-grid">${renderChar("露西亚", "/api/sg-art/lucia-avatar-256.webp", lu)}${renderChar("杰森", "/api/sg-art/jason-avatar-256.webp", ja)}</div>
+        <div class="sm-sec-title">奢侈手表品牌</div><div>${brands || "暂无"}</div>`;
+      return;
+    }
+
+    if (activeSaveTab === "extract") {
+      renderExtractTab();
+    }
+  }
+
+  let extractPollTimer = null;
+
+  async function renderExtractTab() {
+    const smBody = document.getElementById("smBody");
+    smBody.innerHTML = `
+      <div class="sm-grid">
+        <div class="sm-action-card xbox">
+          <div class="sm-row-top" style="margin:0;">
+            <span class="sm-row-name" style="color:#7ae868;display:flex;align-items:center;gap:6px;">${svgIcon("xbox", 16)} Xbox 云端一键提取</span>
+            <span class="sm-tag" id="xboxKeyBadge">检测密钥...</span>
+          </div>
+          <div class="sm-row-sub" style="margin:0;">调用 save-garage 引擎通过本机 Xbox 应用认证，拉取最新云存档并自动解析同步至地图。</div>
+          <div style="display:flex;gap:6px;">
+            <button class="sm-btn-xbox" id="btnXboxExtract" style="flex:1;">☁️ 从 Xbox 云端提取最新存档</button>
+            <button class="dp-mini-btn" id="btnFetchKeys" title="联网获取一次 Xbox 解密密钥并缓存在本地 saves/keys.json" style="display:none;">🔑 获取密钥</button>
+          </div>
+        </div>
+        <div class="sm-action-card ps5">
+          <div class="sm-row-top" style="margin:0;">
+            <span class="sm-row-name" style="color:#7ab8ff;">🎮 PS5 存档提取与解析</span>
+          </div>
+          <div class="sm-row-sub" style="margin:0;">PS5 提取与云端解密依赖 GarlicSaves 登录及局域网数据迁移通道，可一键拉起 Save Garage 完成提取，完成后点下方「刷新列表」自动扫描解析（或直接拖入已解密的 PS5 存档）。</div>
+          <button class="sm-btn-ps5" id="btnPs5LaunchSg">🚀 启动 Save Garage 提取 PS5 存档</button>
+        </div>
+      </div>
+
+      <div id="extractStatusBox" style="display:none;margin-top:10px;">
+        <div class="sm-row-top" style="margin-bottom:4px;">
+          <span class="sm-row-name" id="exStatusTitle">提取状态</span>
+          <span class="sm-tag partial" id="exStatusBadge">运行中</span>
+        </div>
+        <div class="sm-logbox" id="exLogBox"></div>
+      </div>
+
+      <div class="sm-sec-title">本地拖拽 / 上传存档文件直接解析（支持 Xbox ASAV 与 PS5 JSAV / memory.dat）</div>
+      <div class="sm-dropzone" id="saveDropzone">
+        点击选择或将 Xbox / PS5 存档文件拖到此处立即解析并同步完成度
+        <input type="file" id="saveFileInput" style="display:none;" />
+      </div>
+
+      <div class="sm-sec-title">
+        <span>已发现的本机存档槽位（自动扫描 gta6/saves 与 SaveGarage 目录）</span>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <button class="text-link" id="btnOpenSavesDir" title="在资源管理器中打开 d:\pytools\gta6\saves">📂 打开本地目录</button>
+          <button class="text-link" id="btnRefreshSaves">↻ 刷新列表</button>
+        </div>
+      </div>
+      <div id="discoveredSavesList" class="sm-grid"><div class="sm-row-sub">正在扫描本机存档...</div></div>
+    `;
+
+    // 绑定上传 / 拖拽
+    const dz = document.getElementById("saveDropzone");
+    const fi = document.getElementById("saveFileInput");
+    const doUpload = async (file) => {
+      if (!file) return;
+      dz.textContent = `正在解析「${file.name}」...`;
+      try {
+        const buf = await file.arrayBuffer();
+        const r = await fetch(`/api/saves/upload?filename=${encodeURIComponent(file.name)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: buf,
+        });
+        const res = await r.json();
+        if (!res.ok) throw new Error(res.error || "解析失败");
+        await Promise.all([loadProgress(), loadSaveReport()]);
+        renderCatalogSidebar();
+        needsRender = true;
+        alert(`解析成功！[${res.platform.toUpperCase()}] ${res.slot}（总完成度 ${res.overallPercent}%）已同步到地图。`);
+        openSaveModal("overview");
+      } catch (err) {
+        alert("上传解析失败：" + err.message);
+        renderExtractTab();
+      }
+    };
+    dz.onclick = () => fi.click();
+    fi.onchange = () => doUpload(fi.files[0]);
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); };
+    dz.ondragleave = () => dz.classList.remove("over");
+    dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); doUpload(e.dataTransfer.files[0]); };
+
+    // 绑定 Xbox & PS5 提取按钮
+    document.getElementById("btnXboxExtract").onclick = async () => {
+      const r = await fetch("/api/extract/xbox", { method: "POST" });
+      const res = await r.json();
+      if (!res.ok) alert(res.error || res.message);
+      pollExtractStatus();
+    };
+    document.getElementById("btnFetchKeys").onclick = async (e) => {
+      const b = e.currentTarget;
+      b.textContent = "获取中..."; b.disabled = true;
+      try {
+        const r = await fetch("/api/xbox/fetch-keys", { method: "POST" });
+        const res = await r.json();
+        if (!res.ok) throw new Error(res.error || "获取失败");
+        alert("已成功下载并校验 Xbox 解密密钥至本地 saves/keys.json！");
+        loadDiscoveredSavesList();
+      } catch (err) {
+        alert("获取 Xbox 密钥失败：" + err.message);
+        b.textContent = "🔑 获取密钥"; b.disabled = false;
+      }
+    };
+    document.getElementById("btnPs5LaunchSg").onclick = async () => {
+      const r = await fetch("/api/extract/ps5/launch", { method: "POST" });
+      const res = await r.json();
+      alert(res.message || res.error || "操作完成");
+    };
+    document.getElementById("btnRefreshSaves").onclick = loadDiscoveredSavesList;
+    document.getElementById("btnOpenSavesDir").onclick = async () => {
+      try {
+        const r = await fetch("/api/open-folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target: "saves" }),
+        });
+        const res = await r.json();
+        if (!res.ok) alert("打开目录失败：" + (res.error || ""));
+      } catch (err) {
+        alert("打开目录失败：" + err.message);
+      }
+    };
+
+    loadDiscoveredSavesList();
+    pollExtractStatus(true);
+  }
+
+  async function loadDiscoveredSavesList() {
+    const box = document.getElementById("discoveredSavesList");
+    if (!box) return;
+    try {
+      const r = await fetch("/api/saves");
+      const data = await r.json();
+      const keyBadge = document.getElementById("xboxKeyBadge");
+      const keyBtn = document.getElementById("btnFetchKeys");
+      if (keyBadge && keyBtn) {
+        if (data.hasXboxKeys) {
+          keyBadge.textContent = "🔑 密钥已就绪";
+          keyBadge.className = "sm-tag done";
+          keyBtn.style.display = "none";
+        } else {
+          keyBadge.textContent = "缺少密钥";
+          keyBadge.className = "sm-tag partial";
+          keyBtn.style.display = "inline-block";
+        }
+      }
+      const saves = data.saves || [];
+      if (!saves.length) {
+        box.innerHTML = "<div class='sm-row-sub'>暂未扫描到已下载的 GTA 6 故事模式存档。</div>";
+        return;
+      }
+      box.innerHTML = "";
+      for (const s of saves) {
+        const isCur = saveReport && saveReport.savePath === s.path;
+        const div = document.createElement("div");
+        div.className = "sm-row" + (isCur ? " done" : "");
+        const platTag = s.platform === "xbox"
+          ? `<span class="sm-gscore">Xbox</span>`
+          : `<span class="sm-tag" style="background:rgba(0,80,200,0.3);color:#8ec0ff;">PS5</span>`;
+        const pctStr = s.storyPercent != null ? `主线 ${s.storyPercent}%` : "PS5 存档";
+        div.innerHTML = `
+          <div class="sm-row-top">
+            <span class="sm-row-name">${platTag}${s.slot} · ${s.title}</span>
+            <button class="dp-mini-btn" style="font-size:11px;">${isCur ? "✓ 当前使用" : "解析此槽位"}</button>
+          </div>
+          <div class="sm-row-sub">${pctStr} · ${s.source}</div>
+        `;
+        div.querySelector("button").onclick = async (e) => {
+          const b = e.currentTarget;
+          b.textContent = "解析中..."; b.disabled = true;
+          try {
+            const pr = await fetch("/api/saves/parse", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ path: s.path, overwrite: false }),
+            });
+            const pres = await pr.json();
+            if (!pres.ok) throw new Error(pres.error || "解析失败");
+            await Promise.all([loadProgress(), loadSaveReport()]);
+            renderCatalogSidebar();
+            needsRender = true;
+            openSaveModal("overview");
+          } catch (err) {
+            alert("解析失败：" + err.message);
+            b.textContent = "解析此槽位"; b.disabled = false;
+          }
+        };
+        box.appendChild(div);
+      }
+    } catch (err) {
+      box.innerHTML = `<div class='sm-row-sub' style='color:#ff7b86;'>扫描失败：${err.message}</div>`;
+    }
+  }
+
+  async function pollExtractStatus(silentIfIdle = false) {
+    if (extractPollTimer) { clearTimeout(extractPollTimer); extractPollTimer = null; }
+    const box = document.getElementById("extractStatusBox");
+    if (!box) return;
+    try {
+      const r = await fetch("/api/extract/status");
+      const st = await r.json();
+      if (silentIfIdle && !st.running && st.stage === "idle") return;
+      box.style.display = "block";
+      document.getElementById("exStatusTitle").textContent = `${(st.platform || "").toUpperCase()} 提取任务：${st.message || ""}`;
+      const badge = document.getElementById("exStatusBadge");
+      badge.textContent = st.running ? "进行中" : (st.stage === "done" ? "已完成" : (st.stage === "error" ? "失败" : st.stage));
+      badge.className = "sm-tag " + (st.stage === "done" ? "done" : (st.running ? "partial" : ""));
+      document.getElementById("exLogBox").textContent = (st.logs || []).join("\n") || st.error || "";
+      if (st.running) {
+        extractPollTimer = setTimeout(() => pollExtractStatus(false), 1200);
+      } else if (st.stage === "done") {
+        await Promise.all([loadProgress(), loadSaveReport()]);
+        renderCatalogSidebar();
+        loadDiscoveredSavesList();
+        needsRender = true;
+      }
+    } catch {}
+  }
+
+  function openSaveModal(tab = "overview") {
+    activeSaveTab = tab;
+    document.querySelectorAll("#smTabs .sm-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    const exBtn = document.getElementById("smExtractBtn");
+    if (exBtn) {
+      exBtn.style.borderColor = tab === "extract" ? "var(--gold)" : "";
+      exBtn.style.color = tab === "extract" ? "var(--gold)" : "";
+    }
+    saveModal.style.display = "flex";
+    renderSaveModalBody();
+  }
+
+  document.querySelectorAll("#smTabs .sm-tab").forEach(btn => {
+    btn.onclick = () => openSaveModal(btn.dataset.tab);
+  });
+  document.getElementById("smExtractBtn").onclick = () => openSaveModal("extract");
+  document.getElementById("saveModalBtn").onclick = () => openSaveModal("overview");
+  document.getElementById("trophyStrip").onclick = () => openSaveModal("trophies");
+  document.getElementById("syncBtn").onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.textContent = "↻ 同步中..."; btn.disabled = true;
+    try {
+      const r = await fetch("/api/sync", { method: "POST" });
+      const res = await r.json();
+      if (!res.ok) throw new Error(res.error || "同步失败");
+      await loadApiData();
+      const added = res.added || 0, updated = res.updated || 0, removed = res.removed || 0, total = res.total || 0;
+      const changed = added + updated + removed;
+      btn.textContent = changed > 0 ? `✓ 更新 ${changed} 项` : "✓ 已是最新";
+      alert(
+        changed > 0
+          ? `同步完成！当前共 ${total} 个点位。\n本次变动：新增 ${added} 项，内容更新 ${updated} 项，移除 ${removed} 项。`
+          : `同步完成！当前共 ${total} 个点位，与上次一致（无新增或变动）。`
+      );
+      setTimeout(() => { btn.textContent = "↻ 同步最新"; btn.disabled = false; }, 2500);
+    } catch (err) {
+      alert("同步失败：" + err.message);
+      btn.textContent = "↻ 同步最新"; btn.disabled = false;
+    }
+  };
+
+  async function loadApiData() {
+    const resp = await fetch("/api/data");
+    mapData = await resp.json();
+    initMercator(mapData.bounds);
+    z6BlocksMeta = mapData.z6Blocks || [];
+
+    for (const a of mapData.areas) {
+      const [wx, wy] = lngLatToWorld(a.x, a.y);
+      a.wx = wx; a.wy = wy;
+    }
+    allLandmarks = mapData.landmarks.map(lm => {
+      const [wx, wy] = lngLatToWorld(lm.x, lm.y);
+      const near = getNearestAreas(wx, wy, 2);
+      return {
+        ...lm, wx, wy,
+        nearText: near.map(n => `${n.name}${n.dir}`).join(" / "),
+        _nl: lm.name.toLowerCase(),
+        _cl: lm.cat.toLowerCase(),
+        _dl: lm.desc.toLowerCase(),
+      };
+    });
+
+    // 预加载原版分类图标
+    for (const g of mapData.groups) {
+      for (const c of g.catalogs) {
+        if (!iconImages.has(c.id)) {
+          const img = new Image();
+          img.onload = () => { needsRender = true; };
+          img.src = c.icon;
+          iconImages.set(c.id, img);
+        }
+        if (c.isDefault && selectedCats.size === 0) selectedCats.add(c.id);
+      }
+    }
+    // 默认选中「重要」组里的常用点位，与原版首次打开体验一致
+    if (selectedCats.size === 0 && mapData.groups[0]) {
+      mapData.groups[0].catalogs.forEach(c => selectedCats.add(c.id));
+    }
+    renderCatalogSidebar();
+  }
+
+  async function loadSaveReport() {
+    try {
+      const r = await fetch("/api/save-report");
+      const rep = await r.json();
+      if (rep && rep.slot) {
+        saveReport = rep;
+        categoryFloors = rep.categoryFloors || {};
+      }
+    } catch {
+      saveReport = null;
+      categoryFloors = {};
+    }
+  }
+
+  async function boot() {
+    try {
+      await Promise.all([loadProgress(), loadSaveReport()]);
+      const [, meshResp] = await Promise.all([loadApiData(), fetch("/api/mesh")]);
+      initWebGL(await meshResp.arrayBuffer());
+      // 默认对准原版中心（罪恶城区域）
+      camX = mapData.center[0];
+      camY = mapData.center[1];
+      camZoom = 0.16;
+      loading.style.display = "none";
+      needsRender = true;
+      requestAnimationFrame(renderFrame);
+    } catch (err) {
+      document.getElementById("loadText").textContent = "加载失败：" + err.message;
+      console.error(err);
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
