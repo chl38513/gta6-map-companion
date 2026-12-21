@@ -32,9 +32,31 @@ namespace GTA6MapCompanion
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        private static void EnableHighDpi()
+        {
+            try
+            {
+                // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (HANDLE)-4 (Windows 10 1703+)
+                if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return;
+            }
+            catch { }
+            try
+            {
+                SetProcessDPIAware();
+            }
+            catch { }
+        }
+
         [STAThread]
         static void Main()
         {
+            EnableHighDpi();
             bool createdNew;
             using (var mutex = new Mutex(true, "Local\\GTA6MapCompanion_DesktopApp_v2", out createdNew))
             {
@@ -149,9 +171,16 @@ namespace GTA6MapCompanion
             _localUrl = "http://127.0.0.1:" + _port;
 
             Text = "GTA VI 全收集互动地图";
-            Width = 1380;
-            Height = 860;
-            MinimumSize = new Size(960, 620);
+            float dpiScale = 1f;
+            try
+            {
+                using (var g = CreateGraphics()) { dpiScale = Math.Max(1f, g.DpiX / 96f); }
+            }
+            catch { }
+            var workArea = Screen.PrimaryScreen.WorkingArea;
+            Width = Math.Min((int)(1380 * dpiScale), (int)(workArea.Width * 0.92));
+            Height = Math.Min((int)(860 * dpiScale), (int)(workArea.Height * 0.92));
+            MinimumSize = new Size((int)(840 * dpiScale), (int)(560 * dpiScale));
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(20, 22, 26);
             Icon = CreateAppIcon();
