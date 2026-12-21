@@ -11,6 +11,7 @@ import argparse
 import gzip
 import json
 import os
+import socket
 import struct
 import subprocess
 import sys
@@ -23,12 +24,61 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+IS_ANDROID = os.environ.get("GTA6_ANDROID") == "1"
+DATA_DIR = Path(os.environ.get("GTA6_DATA_DIR") or (BASE_DIR / "data"))
 LMV_DIR = DATA_DIR / "lmv"
 Z6_DIR = LMV_DIR / "z6"
 ICON_DIR = DATA_DIR / "icons"
 TROPHY_ICON_DIR = DATA_DIR / "trophies"
 STATIC_DIR = BASE_DIR / "static"
+SERVER_PORT = 8765
+
+INIT_STATUS: dict[str, object] = {"ready": True, "stage": "ready", "message": "就绪", "error": None}
+
+
+def _lan_ip_score(ip: str) -> int:
+    """给局域网 IP 打分：过滤 VPN/TUN (198.18/15)、回环和链路本地，优先 192.168/10/172.16-31。"""
+    parts = ip.split(".")
+    if len(parts) != 4:
+        return -1
+    try:
+        a, b = int(parts[0]), int(parts[1])
+    except ValueError:
+        return -1
+    if a == 127 or (a == 169 and b == 254) or (a == 198 and b in (18, 19)):
+        return -1
+    if a == 192 and b == 168:
+        return 30
+    if a == 10:
+        return 20
+    if a == 172 and 16 <= b <= 31:
+        return 10
+    return 1
+
+
+def get_lan_ip() -> str:
+    candidates: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            candidates.append(s.getsockname()[0])
+    except Exception:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            candidates.append(info[4][0])
+    except Exception:
+        pass
+    best_ip = "127.0.0.1"
+    best_score = -1
+    for ip in candidates:
+        sc = _lan_ip_score(ip)
+        if sc > best_score:
+            best_score = sc
+            best_ip = ip
+    return best_ip
+
+
 def _resolve_sg_root() -> Path:
     bundled = BASE_DIR / "vendor" / "save-garage"
     if bundled.exists():
@@ -249,8 +299,59 @@ def make_handler(state: MapState):
         def do_GET(self) -> None:
             path = urlparse(self.path).path
             if path in ("/", "/index.html"):
+                if not INIT_STATUS.get("ready"):
+                    init_html = (
+                        "<!DOCTYPE html><html lang='zh-CN'><head><meta charset='utf-8'>"
+                        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        "<title>GTA 6 本地地图 - 首次初始化</title>"
+                        "<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;"
+                        "background:#14161a;color:#eef1f7;font-family:'Microsoft YaHei',sans-serif;}"
+                        ".box{width:420px;max-width:90vw;background:#1b1d23;border:1px solid #323640;border-radius:12px;padding:24px;text-align:center;}"
+                        ".sp{width:36px;height:36px;margin:0 auto 14px;border:3px solid rgba(255,255,255,.15);border-top-color:#f0c05a;border-radius:50%;animation:s .8s linear infinite;}"
+                        "@keyframes s{to{transform:rotate(360deg)}}h2{margin:0 0 8px;font-size:18px;color:#f0c05a;}p{margin:6px 0;font-size:13px;color:#aab1c0;}</style></head>"
+                        "<body><div class='box'><div class='sp'></div><h2>GTA 6 本地地图首次初始化</h2>"
+                        "<p id='msg'>正在拉取地图点位与矢量底图，请稍候（约 30 秒，仅首次需要联网）...</p>"
+                        "<p id='err' style='color:#ff7b86;'></p></div>"
+                        "<script>async function p(){try{const r=await fetch('/api/init-status');const d=await r.json();"
+                        "document.getElementById('msg').textContent=d.message||'初始化中...';"
+                        "if(d.error)document.getElementById('err').textContent='错误：'+d.error;"
+                        "if(d.ready)location.reload();else setTimeout(p,1000);}catch{setTimeout(p,1500);}}p();</script></body></html>"
+                    ).encode("utf-8")
+                    self._send(init_html, "text/html; charset=utf-8")
+                    return
                 html_path = STATIC_DIR / "index.html"
                 self._send(html_path.read_bytes(), "text/html; charset=utf-8")
+                return
+
+            if path == "/manifest.json":
+                manifest_obj = {
+                    "name": "GTA 6 Map Companion",
+                    "short_name": "GTA6地图",
+                    "start_url": "/",
+                    "display": "standalone",
+                    "background_color": "#14161a",
+                    "theme_color": "#1b1d22",
+                }
+                self._send(json.dumps(manifest_obj, ensure_ascii=False).encode("utf-8"), "application/manifest+json; charset=utf-8")
+                return
+
+            if path == "/api/init-status":
+                self._send(json.dumps(INIT_STATUS, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return
+
+            if path == "/api/lan-info":
+                ip = get_lan_ip()
+                lan_url = f"http://{ip}:{SERVER_PORT}"
+                qr = ""
+                try:
+                    if str(BASE_DIR) not in sys.path:
+                        sys.path.insert(0, str(BASE_DIR))
+                    import qr_svg
+                    qr = qr_svg.make_qr_svg(lan_url, module_px=6, quiet=3)
+                except Exception:
+                    qr = ""
+                info = {"lanUrl": lan_url, "ip": ip, "port": SERVER_PORT, "qrSvg": qr, "isAndroid": IS_ANDROID}
+                self._send(json.dumps(info, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
 
             if path == "/api/data":
@@ -484,6 +585,13 @@ def make_handler(state: MapState):
 
             if path == "/api/import-save":
                 try:
+                    if IS_ANDROID:
+                        saves = _sm().list_discovered_saves().get("saves") or []
+                        if not saves:
+                            raise FileNotFoundError("暂未找到本地存档，请先点击上方选择存档文件导入。")
+                        rep = _sm().parse_save_file(saves[0]["path"], merge_existing=True)
+                        self._send(json.dumps({"ok": True, "slot": rep["slot"], "overallPercent": rep["overallPercent"]}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                        return
                     sg_py = Path(os.environ.get("SAVE_GARAGE_APP") or (BASE_DIR.parent / "Save Garage")) / "app" / "python" / "python.exe"
                     py_exe = str(sg_py) if sg_py.exists() else sys.executable
                     proc = subprocess.run(
@@ -520,16 +628,21 @@ def make_handler(state: MapState):
                         except Exception:
                             old_map = {}
 
-                    proc = subprocess.run(
-                        [sys.executable, str(BASE_DIR / "sync_data.py"), "--landmarks-only"],
-                        capture_output=True,
-                        text=True,
-                        timeout=120,
-                    )
-                    if proc.returncode != 0:
-                        err = json.dumps({"ok": False, "error": proc.stderr or proc.stdout}, ensure_ascii=False).encode("utf-8")
-                        self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
-                        return
+                    if IS_ANDROID:
+                        import sync_data
+                        mi = sync_data.sync_map_info()
+                        sync_data.sync_landmarks(mi)
+                    else:
+                        proc = subprocess.run(
+                            [sys.executable, str(BASE_DIR / "sync_data.py"), "--landmarks-only"],
+                            capture_output=True,
+                            text=True,
+                            timeout=120,
+                        )
+                        if proc.returncode != 0:
+                            err = json.dumps({"ok": False, "error": proc.stderr or proc.stdout}, ensure_ascii=False).encode("utf-8")
+                            self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                            return
 
                     new_map: dict[int, tuple] = {}
                     if lm_file.exists():
@@ -565,21 +678,76 @@ def make_handler(state: MapState):
     return Handler
 
 
-def ensure_initial_data() -> None:
-    """首次在全新电脑上启动时，自动拉取地图点位、矢量分块与成就图标（仅需联网一次）。"""
-    need_landmarks = not (DATA_DIR / "landmarks.json").exists() or not (DATA_DIR / "map_info.json").exists()
-    need_hq = not (LMV_DIR / "manifest.json").exists() or not (LMV_DIR / "z2").exists() or not (LMV_DIR / "z6").exists()
-    need_trophies = not (DATA_DIR / "trophies_meta.json").exists()
+def needs_initial_data() -> bool:
+    return (
+        not (DATA_DIR / "landmarks.json").exists()
+        or not (DATA_DIR / "map_info.json").exists()
+        or not (LMV_DIR / "manifest.json").exists()
+        or not (LMV_DIR / "z2").exists()
+        or not (LMV_DIR / "z6").exists()
+        or not (DATA_DIR / "trophies_meta.json").exists()
+    )
 
-    if need_landmarks:
-        print("[首次初始化 1/3] 正在拉取地图点位与区域地名...")
-        subprocess.run([sys.executable, str(BASE_DIR / "sync_data.py"), "--landmarks-only"], check=True)
-    if need_hq:
-        print("[首次初始化 2/3] 正在下载原图矢量分块与分类图标（约 35 MB）...")
-        subprocess.run([sys.executable, str(BASE_DIR / "download_hq.py")], check=True)
-    if need_trophies:
-        print("[首次初始化 3/3] 正在下载 Xbox / PS5 官方成就与奖杯图标...")
-        subprocess.run([sys.executable, str(BASE_DIR / "download_trophies.py")], check=True)
+
+def ensure_initial_data(state: MapState) -> None:
+    """首次在全新电脑或手机上启动时，自动拉取地图点位、矢量分块与成就图标（仅需联网一次）。"""
+    try:
+        if not (DATA_DIR / "landmarks.json").exists() or not (DATA_DIR / "map_info.json").exists():
+            INIT_STATUS.update(ready=False, stage="landmarks", message="[1/3] 正在拉取全部 4,800+ 地图点位与区域地名...")
+            if IS_ANDROID:
+                import sync_data
+                mi = sync_data.sync_map_info()
+                sync_data.sync_landmarks(mi)
+            else:
+                subprocess.run([sys.executable, str(BASE_DIR / "sync_data.py"), "--landmarks-only"], check=True)
+        if not (LMV_DIR / "manifest.json").exists() or not (LMV_DIR / "z2").exists() or not (LMV_DIR / "z6").exists():
+            INIT_STATUS.update(ready=False, stage="hq", message="[2/3] 正在下载原图矢量分块与 108 个分类图标（约 35 MB）...")
+            if IS_ANDROID:
+                import download_hq
+                download_hq.main()
+            else:
+                subprocess.run([sys.executable, str(BASE_DIR / "download_hq.py")], check=True)
+        if not (DATA_DIR / "trophies_meta.json").exists():
+            INIT_STATUS.update(ready=False, stage="trophies", message="[3/3] 正在下载 110 张 Xbox / PS5 官方成就与奖杯图标...")
+            if IS_ANDROID:
+                import download_trophies
+                download_trophies.main()
+            else:
+                subprocess.run([sys.executable, str(BASE_DIR / "download_trophies.py")], check=True)
+        INIT_STATUS.update(ready=False, stage="mesh", message="正在打包 WebGL2 矢量缓存，即将进入地图...")
+        state.reload()
+        INIT_STATUS.update(ready=True, stage="ready", message="初始化完成！", error=None)
+    except Exception as exc:
+        INIT_STATUS.update(ready=False, stage="error", message="首次初始化失败（请检查网络连接后重启）", error=str(exc))
+
+
+def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = True) -> ThreadingHTTPServer:
+    global SERVER_PORT
+    SERVER_PORT = port
+    state = MapState.__new__(MapState)
+    state.lock = threading.Lock()
+    state.api_payload_bytes = b"{}"
+    state.mesh_bytes = b""
+    state.tile_size = 512.0
+    state.z6_cache = {}
+
+    if needs_initial_data():
+        INIT_STATUS.update(ready=False, stage="starting", message="首次启动，准备拉取地图数据...", error=None)
+        threading.Thread(target=ensure_initial_data, args=(state,), daemon=True).start()
+    else:
+        state.reload()
+        INIT_STATUS.update(ready=True, stage="ready", message="就绪", error=None)
+
+    server = ThreadingHTTPServer((host, port), make_handler(state))
+    local_url = f"http://127.0.0.1:{port}"
+    lan_url = f"http://{get_lan_ip()}:{port}"
+    print(f"GTA 6 本地原版互动地图已启动:")
+    print(f"  本机访问: {local_url}")
+    if host == "0.0.0.0":
+        print(f"  手机局域网副屏访问: {lan_url}")
+    if open_browser and not IS_ANDROID:
+        threading.Timer(0.5, lambda: webbrowser.open(local_url)).start()
+    return server
 
 
 def main() -> None:
@@ -587,18 +755,12 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="GTA 6 本地原版矢量互动地图")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
-    ensure_initial_data()
-    state = MapState()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(state))
-    url = f"http://{args.host}:{args.port}"
-    print(f"GTA 6 本地原版互动地图已启动: {url} (含 {len(state.z6_cache)} 缓存块)")
-    if not args.no_browser:
-        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    server = start_server(host=args.host, port=args.port, open_browser=not args.no_browser)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

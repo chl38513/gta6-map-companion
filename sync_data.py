@@ -11,6 +11,7 @@ import argparse
 import gzip
 import json
 import math
+import os
 import struct
 import time
 import urllib.request
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("GTA6_DATA_DIR") or (BASE_DIR / "data"))
 LMV_DIR = DATA_DIR / "lmv"
 
 MAP_ID = 261

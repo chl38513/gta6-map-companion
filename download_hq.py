@@ -6,13 +6,14 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("GTA6_DATA_DIR") or (BASE_DIR / "data"))
 LMV_DIR = DATA_DIR / "lmv"
 Z2_DIR = LMV_DIR / "z2"
 Z6_DIR = LMV_DIR / "z6"

@@ -2,7 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#14161a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<link rel="manifest" href="/manifest.json" />
 <title>GTA VI 全收集互动地图 - 本地原版</title>
 <style>
   :root {
@@ -30,7 +33,7 @@
   /* 全屏地图画布 */
   #mapWrap { position: absolute; inset: 0; background: #2c6d8e; }
   #glCanvas, #uiCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  #uiCanvas { cursor: grab; }
+  #uiCanvas { cursor: grab; touch-action: none; }
   #uiCanvas.dragging { cursor: grabbing; }
 
   /* 左侧游民风格侧边栏（可折叠） */
@@ -448,6 +451,66 @@
     border-top-color: var(--gold); border-radius: 50%; animation: spin 0.75s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 局域网手机副屏二维码弹窗 */
+  #lanModal {
+    position: absolute; inset: 0; z-index: 38;
+    background: rgba(8, 10, 14, 0.72); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center;
+  }
+  .lan-card {
+    width: 360px; max-width: 92vw;
+    background: #1b1e25; border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 14px; padding: 18px 20px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+  }
+  .lan-qr-box {
+    width: 224px; height: 224px; margin: 14px auto;
+    background: #fff; border-radius: 10px; padding: 10px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .lan-qr-box svg { width: 100%; height: 100%; display: block; }
+  .lan-url {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: #14161c; border: 1px solid #323640; border-radius: 8px;
+    padding: 8px 10px; font-size: 13px; color: var(--gold); word-break: break-all;
+    user-select: text;
+  }
+  .lan-tip { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 10px; text-align: left; }
+
+  /* 移动端 / 手机副屏响应式适配 */
+  @media (max-width: 768px) {
+    #sidebar { width: 84vw; max-width: 320px; }
+    #sidebar.collapsed { transform: translateX(-100%); }
+    #collapseBtn { top: 88px; right: -44px; width: 44px; height: 38px; font-size: 12px; }
+    body.sidebar-open #bottomBarWrap { left: 50%; }
+    #bottomBarWrap {
+      bottom: max(12px, env(safe-area-inset-bottom));
+      width: 94vw; max-width: 94vw;
+    }
+    .bottom-bar {
+      width: 100%; flex-wrap: nowrap; overflow-x: auto;
+      padding: 5px 8px; gap: 4px; -webkit-overflow-scrolling: touch;
+    }
+    .bar-btn { font-size: 12px; padding: 6px 8px; white-space: nowrap; flex-shrink: 0; }
+    .bar-search { min-width: 150px; flex: 1; }
+    .bar-search input { width: 100%; font-size: 13px; }
+    #searchPopup { width: 94vw; max-height: 46vh; }
+    .zoom-controls { right: 10px; bottom: 78px; gap: 6px; }
+    .zoom-btn { width: 38px; height: 38px; font-size: 18px; }
+    .zoom-btn.sub { font-size: 11px; }
+    #detailPopup {
+      right: 3vw; left: 3vw; top: auto; bottom: 74px;
+      width: auto; max-height: 52vh;
+    }
+    .sm-card { width: 96vw; height: 90vh; border-radius: 12px; }
+    .sm-head { padding: 12px 14px; }
+    .sm-tabs { padding: 0 10px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .sm-tab { white-space: nowrap; padding: 10px 11px; font-size: 12px; }
+    .sm-body { padding: 12px 14px; }
+    .sm-grid, .sm-grid-3 { grid-template-columns: 1fr; }
+    #hud { top: 8px; right: 8px; font-size: 10px; padding: 3px 7px; }
+  }
 </style>
 </head>
 <body class="sidebar-open">
@@ -517,6 +580,8 @@
       <button class="bar-btn active" id="toggleAreasBtn">🏷 区域地名</button>
       <div class="bar-divider"></div>
       <button class="bar-btn" id="syncBtn">↻ 同步最新</button>
+      <div class="bar-divider" id="lanModalDiv"></div>
+      <button class="bar-btn" id="lanModalBtn" title="手机扫码当副屏看地图">📱 手机副屏</button>
       <div class="bar-divider"></div>
       <div class="bar-search">
         <span style="color:#9aa0ae;font-size:13px;">🔍</span>
@@ -582,6 +647,26 @@
     </div>
   </div>
 
+  <!-- 局域网手机副屏二维码弹窗 -->
+  <div id="lanModal">
+    <div class="lan-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:15px;font-weight:700;color:var(--gold);">📱 手机扫码连接副屏地图</span>
+        <button class="dp-close" id="lanClose">✕</button>
+      </div>
+      <div class="lan-qr-box" id="lanQrBox"><span style="color:#333;font-size:12px;">生成中...</span></div>
+      <div class="lan-url">
+        <span id="lanUrlText">http://...</span>
+        <button class="dp-mini-btn" id="lanCopyBtn" style="flex-shrink:0;">复制</button>
+      </div>
+      <div class="lan-tip">
+        1. 确保手机与本机连接在<b>同一个 Wi-Fi</b> 下。<br/>
+        2. 微信 / 手机相机扫码或浏览器输入上方地址即可当副屏查点位，标记进度与电脑实时同步。<br/>
+        3. 若首次无法打开，请在 Windows 防火墙弹窗中点击「允许专用网络访问」。
+      </div>
+    </div>
+  </div>
+
   <div id="tooltip"></div>
   <div id="hud">原图双通道渲染</div>
   <div id="loading"><div class="spinner"></div><div id="loadText">正在加载原版矢量地图...</div></div>
@@ -597,20 +682,14 @@
       const r = await fetch("/api/progress");
       const data = await r.json();
       const fileIds = Array.isArray(data.collectedIds) ? data.collectedIds : [];
-      const lsIds = JSON.parse(localStorage.getItem(STORAGE_DONE) || "[]");
-      collected = new Set([...fileIds, ...(fileIds.length === 0 ? lsIds : [])]);
-      // 若本地文件为空但浏览器有旧记录，自动迁移写入 progress.json
-      if (fileIds.length === 0 && lsIds.length > 0) {
-        await saveProgress();
-      }
+      collected = new Set(fileIds);
     } catch {
-      collected = new Set(JSON.parse(localStorage.getItem(STORAGE_DONE) || "[]"));
+      collected = new Set();
     }
   }
 
   async function saveProgress() {
     const arr = [...collected];
-    localStorage.setItem(STORAGE_DONE, JSON.stringify(arr));
     try {
       await fetch("/api/progress", {
         method: "POST",
@@ -621,6 +700,8 @@
       console.error("保存本地进度文件失败:", err);
     }
   }
+
+  let isAndroid = false;
 
   let mapData = null;
   let saveReport = null;
@@ -1200,6 +1281,8 @@
           <span class="tr-b">铜 <b>${ts.doneByGrade.bronze}/${ts.totalByGrade.bronze}</b></span>
         `;
       }
+    } else if (stripEl) {
+      stripEl.innerHTML = `<span style="color:#9aa0ae;">🎮 尚未导入主机存档 · 点击导入</span>`;
     }
   }
 
@@ -1314,9 +1397,9 @@
   // ============ 鼠标与滚轮交互 ============
   let isDragging = false, dragMoved = false, lastX = 0, lastY = 0;
 
-  function pickMarker(mx, my) {
+  function pickMarker(mx, my, hitRadius = 16) {
     const vis = getVisibleLandmarks();
-    let best = null, bestD = 16;
+    let best = null, bestD = hitRadius;
     for (const lm of vis) {
       const [sx, sy] = worldToScreen(lm.wx, lm.wy);
       const d = Math.hypot(sx - mx, sy - my);
@@ -1381,6 +1464,78 @@
     const [wx1, wy1] = screenToWorld(mx, my);
     camX += wx0 - wx1; camY += wy0 - wy1;
     needsRender = true;
+  }, { passive: false });
+
+  // ============ 移动端单指拖拽 + 双指捏合缩放 ============
+  let touchMode = null; // "pan" | "pinch"
+  let touchMoved = false;
+  let tLastX = 0, tLastY = 0;
+  let pinchDist0 = 0, pinchZoom0 = 0, pinchMidW = [0, 0];
+
+  uiCanvas.addEventListener("touchstart", e => {
+    if (e.touches.length === 1) {
+      e.preventDefault();
+      touchMode = "pan";
+      touchMoved = false;
+      tLastX = e.touches[0].clientX;
+      tLastY = e.touches[0].clientY;
+      targetCam = null;
+    } else if (e.touches.length === 2) {
+      e.preventDefault();
+      touchMode = "pinch";
+      touchMoved = true;
+      targetCam = null;
+      const a = e.touches[0], b = e.touches[1];
+      pinchDist0 = Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+      pinchZoom0 = camZoom;
+      const rect = uiCanvas.getBoundingClientRect();
+      const midX = (a.clientX + b.clientX) / 2 - rect.left;
+      const midY = (a.clientY + b.clientY) / 2 - rect.top;
+      pinchMidW = screenToWorld(midX, midY);
+    }
+  }, { passive: false });
+
+  uiCanvas.addEventListener("touchmove", e => {
+    if (touchMode === "pan" && e.touches.length === 1) {
+      e.preventDefault();
+      const t = e.touches[0];
+      const dx = t.clientX - tLastX, dy = t.clientY - tLastY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) touchMoved = true;
+      camX -= dx / camZoom;
+      camY -= dy / camZoom;
+      tLastX = t.clientX;
+      tLastY = t.clientY;
+      needsRender = true;
+    } else if (touchMode === "pinch" && e.touches.length === 2) {
+      e.preventDefault();
+      const a = e.touches[0], b = e.touches[1];
+      const dist = Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+      camZoom = Math.max(0.025, Math.min(8.0, pinchZoom0 * (dist / pinchDist0)));
+      const rect = uiCanvas.getBoundingClientRect();
+      const midX = (a.clientX + b.clientX) / 2 - rect.left;
+      const midY = (a.clientY + b.clientY) / 2 - rect.top;
+      const [wx1, wy1] = screenToWorld(midX, midY);
+      camX += pinchMidW[0] - wx1;
+      camY += pinchMidW[1] - wy1;
+      needsRender = true;
+    }
+  }, { passive: false });
+
+  uiCanvas.addEventListener("touchend", e => {
+    if (touchMode === "pan" && !touchMoved && e.changedTouches.length === 1) {
+      const t = e.changedTouches[0];
+      const rect = uiCanvas.getBoundingClientRect();
+      const hit = pickMarker(t.clientX - rect.left, t.clientY - rect.top, 24);
+      if (hit) openDetail(hit, false);
+    }
+    if (e.touches.length === 0) {
+      touchMode = null;
+    } else if (e.touches.length === 1) {
+      touchMode = "pan";
+      touchMoved = true;
+      tLastX = e.touches[0].clientX;
+      tLastY = e.touches[0].clientY;
+    }
   }, { passive: false });
 
   // ============ 按钮事件 ============
@@ -1475,17 +1630,37 @@
   function renderSaveModalBody() {
     const smBody = document.getElementById("smBody");
     const rep = saveReport;
+
+    // 无论是否已有存档，先更新顶部标题，并优先响应「提取与导入」页签
     if (!rep || !rep.slot) {
       document.getElementById("smTitle").textContent = "存档档案";
       document.getElementById("smSub").textContent = "尚未导入主机存档";
-      smBody.innerHTML = "<div style='color:#9aa0ae;font-size:13px;'>请点击右上角「↻ 重新导入存档」或运行 import_save.py。</div>";
+    } else {
+      const isXboxHdr = (rep.platform || "xbox") === "xbox";
+      document.getElementById("smTitle").textContent = `${isXboxHdr ? "Xbox" : "PS5"} 存档档案：${rep.slot}「${rep.title}」`;
+      document.getElementById("smSub").textContent =
+        `官方总完成度 ${rep.overallPercent}% | 主线 ${rep.storyPercent}% | 精准点位 ${rep.mappedToMapCount} 个 + 保底计数 ${Object.keys(rep.categoryFloors || {}).length} 类 | ${rep.parsedAt}`;
+    }
+
+    if (activeSaveTab === "extract") {
+      renderExtractTab();
+      return;
+    }
+
+    if (!rep || !rep.slot) {
+      smBody.innerHTML = `
+        <div style="text-align:center;padding:36px 16px;">
+          <div style="font-size:15px;font-weight:600;color:#eceef2;margin-bottom:8px;">尚未导入主机存档</div>
+          <div style="color:#9aa0ae;font-size:13px;margin-bottom:18px;">
+            导入 Xbox / PS5 存档后，即可查看官方总完成度、角色金钱属性、成就奖杯、武器、载具与衣柜，并自动同步地图点位进度。
+          </div>
+          <button class="sm-btn-xbox" id="btnGotoExtract" style="max-width:260px;margin:0 auto;">☁️ 前往提取与导入存档</button>
+        </div>`;
+      const goBtn = document.getElementById("btnGotoExtract");
+      if (goBtn) goBtn.onclick = () => openSaveModal("extract");
       return;
     }
     const isXbox = (rep.platform || "xbox") === "xbox";
-    const platName = isXbox ? "Xbox" : "PS5";
-    document.getElementById("smTitle").textContent = `${platName} 存档档案：${rep.slot}「${rep.title}」`;
-    document.getElementById("smSub").textContent =
-      `官方总完成度 ${rep.overallPercent}% | 主线 ${rep.storyPercent}% | 精准点位 ${rep.mappedToMapCount} 个 + 保底计数 ${Object.keys(rep.categoryFloors || {}).length} 类 | ${rep.parsedAt}`;
 
     if (activeSaveTab === "overview") {
       const rows = (rep.checklist || []).map(row => {
@@ -1685,27 +1860,40 @@
 
   async function renderExtractTab() {
     const smBody = document.getElementById("smBody");
-    smBody.innerHTML = `
-      <div class="sm-grid">
-        <div class="sm-action-card xbox">
+    const desktopCardsHtml = isAndroid
+      ? `<div class="sm-action-card xbox">
           <div class="sm-row-top" style="margin:0;">
-            <span class="sm-row-name" style="color:#7ae868;display:flex;align-items:center;gap:6px;">${svgIcon("xbox", 16)} Xbox 云端一键提取</span>
+            <span class="sm-row-name" style="color:#7ae868;display:flex;align-items:center;gap:6px;">📱 手机离线存档解析</span>
             <span class="sm-tag" id="xboxKeyBadge">检测密钥...</span>
           </div>
-          <div class="sm-row-sub" style="margin:0;">调用 save-garage 引擎通过本机 Xbox 应用认证，拉取最新云存档并自动解析同步至地图。</div>
+          <div class="sm-row-sub" style="margin:0;">手机端支持纯离线解析手动导入的 Xbox（.asav / SARC*）与 PS5（.jsav / memory.dat）存档。若导入加密 Xbox 存档，首次需联网点击右侧「获取密钥」缓存一次。</div>
           <div style="display:flex;gap:6px;">
-            <button class="sm-btn-xbox" id="btnXboxExtract" style="flex:1;">☁️ 从 Xbox 云端提取最新存档</button>
-            <button class="dp-mini-btn" id="btnFetchKeys" title="联网获取一次 Xbox 解密密钥并缓存在本地 saves/keys.json" style="display:none;">🔑 获取密钥</button>
+            <button class="dp-mini-btn" id="btnFetchKeys" style="display:none;">🔑 联网获取 Xbox 解密密钥</button>
           </div>
-        </div>
-        <div class="sm-action-card ps5">
-          <div class="sm-row-top" style="margin:0;">
-            <span class="sm-row-name" style="color:#7ab8ff;">🎮 PS5 存档提取与解析</span>
+        </div>`
+      : `<div class="sm-grid">
+          <div class="sm-action-card xbox">
+            <div class="sm-row-top" style="margin:0;">
+              <span class="sm-row-name" style="color:#7ae868;display:flex;align-items:center;gap:6px;">${svgIcon("xbox", 16)} Xbox 云端一键提取</span>
+              <span class="sm-tag" id="xboxKeyBadge">检测密钥...</span>
+            </div>
+            <div class="sm-row-sub" style="margin:0;">调用 save-garage 引擎通过本机 Xbox 应用认证，拉取最新云存档并自动解析同步至地图。</div>
+            <div style="display:flex;gap:6px;">
+              <button class="sm-btn-xbox" id="btnXboxExtract" style="flex:1;">☁️ 从 Xbox 云端提取最新存档</button>
+              <button class="dp-mini-btn" id="btnFetchKeys" title="联网获取一次 Xbox 解密密钥并缓存在本地 saves/keys.json" style="display:none;">🔑 获取密钥</button>
+            </div>
           </div>
-          <div class="sm-row-sub" style="margin:0;">PS5 提取与云端解密依赖 GarlicSaves 登录及局域网数据迁移通道，可一键拉起 Save Garage 完成提取，完成后点下方「刷新列表」自动扫描解析（或直接拖入已解密的 PS5 存档）。</div>
-          <button class="sm-btn-ps5" id="btnPs5LaunchSg">🚀 启动 Save Garage 提取 PS5 存档</button>
-        </div>
-      </div>
+          <div class="sm-action-card ps5">
+            <div class="sm-row-top" style="margin:0;">
+              <span class="sm-row-name" style="color:#7ab8ff;">🎮 PS5 存档提取与解析</span>
+            </div>
+            <div class="sm-row-sub" style="margin:0;">PS5 提取与云端解密依赖 GarlicSaves 登录及局域网数据迁移通道，可一键拉起 Save Garage 完成提取，完成后点下方「刷新列表」自动扫描解析（或直接拖入已解密的 PS5 存档）。</div>
+            <button class="sm-btn-ps5" id="btnPs5LaunchSg">🚀 启动 Save Garage 提取 PS5 存档</button>
+          </div>
+        </div>`;
+
+    smBody.innerHTML = `
+      ${desktopCardsHtml}
 
       <div id="extractStatusBox" style="display:none;margin-top:10px;">
         <div class="sm-row-top" style="margin-bottom:4px;">
@@ -1715,20 +1903,21 @@
         <div class="sm-logbox" id="exLogBox"></div>
       </div>
 
-      <div class="sm-sec-title">本地拖拽 / 上传存档文件直接解析（支持 Xbox ASAV 与 PS5 JSAV / memory.dat）</div>
+      <div class="sm-sec-title">本地拖拽 / 选择存档文件直接解析（支持 Xbox ASAV 与 PS5 JSAV / memory.dat）</div>
       <div class="sm-dropzone" id="saveDropzone">
         点击选择或将 Xbox / PS5 存档文件拖到此处立即解析并同步完成度
         <input type="file" id="saveFileInput" style="display:none;" />
       </div>
 
       <div class="sm-sec-title">
-        <span>已发现的本机存档槽位（自动扫描 gta6/saves 与 SaveGarage 目录）</span>
-        <div style="display:flex;gap:12px;align-items:center;">
-          <button class="text-link" id="btnOpenSavesDir" title="在资源管理器中打开 d:\pytools\gta6\saves">📂 打开本地目录</button>
-          <button class="text-link" id="btnRefreshSaves">↻ 刷新列表</button>
+        <span>已发现的本地存档槽位</span>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <button class="text-link" id="btnReimportLatest" title="自动查找并重新解析最新的一份本地存档">↻ 重新导入最新存档</button>
+          ${isAndroid ? "" : `<button class="text-link" id="btnOpenSavesDir" title="在资源管理器中打开 saves 存档目录">📂 打开本地目录</button>`}
+          <button class="text-link" id="btnRefreshSaves">⟳ 刷新列表</button>
         </div>
       </div>
-      <div id="discoveredSavesList" class="sm-grid"><div class="sm-row-sub">正在扫描本机存档...</div></div>
+      <div id="discoveredSavesList" class="sm-grid"><div class="sm-row-sub">正在扫描本地存档...</div></div>
     `;
 
     // 绑定上传 / 拖拽
@@ -1762,46 +1951,76 @@
     dz.ondragleave = () => dz.classList.remove("over");
     dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); doUpload(e.dataTransfer.files[0]); };
 
-    // 绑定 Xbox & PS5 提取按钮
-    document.getElementById("btnXboxExtract").onclick = async () => {
-      const r = await fetch("/api/extract/xbox", { method: "POST" });
-      const res = await r.json();
-      if (!res.ok) alert(res.error || res.message);
-      pollExtractStatus();
-    };
-    document.getElementById("btnFetchKeys").onclick = async (e) => {
-      const b = e.currentTarget;
-      b.textContent = "获取中..."; b.disabled = true;
-      try {
-        const r = await fetch("/api/xbox/fetch-keys", { method: "POST" });
+    // 绑定 Xbox & PS5 提取按钮（桌面端存在）
+    const btnXbox = document.getElementById("btnXboxExtract");
+    if (btnXbox) {
+      btnXbox.onclick = async () => {
+        const r = await fetch("/api/extract/xbox", { method: "POST" });
         const res = await r.json();
-        if (!res.ok) throw new Error(res.error || "获取失败");
-        alert("已成功下载并校验 Xbox 解密密钥至本地 saves/keys.json！");
-        loadDiscoveredSavesList();
+        if (!res.ok) alert(res.error || res.message);
+        pollExtractStatus();
+      };
+    }
+    const btnKeys = document.getElementById("btnFetchKeys");
+    if (btnKeys) {
+      btnKeys.onclick = async (e) => {
+        const b = e.currentTarget;
+        b.textContent = "获取中..."; b.disabled = true;
+        try {
+          const r = await fetch("/api/xbox/fetch-keys", { method: "POST" });
+          const res = await r.json();
+          if (!res.ok) throw new Error(res.error || "获取失败");
+          alert("已成功下载并校验 Xbox 解密密钥至本地 saves/keys.json！");
+          loadDiscoveredSavesList();
+        } catch (err) {
+          alert("获取 Xbox 密钥失败：" + err.message);
+          b.textContent = "🔑 获取密钥"; b.disabled = false;
+        }
+      };
+    }
+    const btnPs5 = document.getElementById("btnPs5LaunchSg");
+    if (btnPs5) {
+      btnPs5.onclick = async () => {
+        const r = await fetch("/api/extract/ps5/launch", { method: "POST" });
+        const res = await r.json();
+        alert(res.message || res.error || "操作完成");
+      };
+    }
+    document.getElementById("btnReimportLatest").onclick = async (e) => {
+      const b = e.currentTarget;
+      const old = b.textContent;
+      b.textContent = "导入中..."; b.disabled = true;
+      try {
+        const r = await fetch("/api/import-save", { method: "POST" });
+        const res = await r.json();
+        if (!res.ok) throw new Error(res.error || "未找到可导入的本地存档");
+        await Promise.all([loadProgress(), loadSaveReport()]);
+        renderCatalogSidebar();
+        needsRender = true;
+        alert(`重新导入成功！总完成度 ${saveReport ? saveReport.overallPercent + "%" : ""}`);
+        openSaveModal("overview");
       } catch (err) {
-        alert("获取 Xbox 密钥失败：" + err.message);
-        b.textContent = "🔑 获取密钥"; b.disabled = false;
+        alert("导入失败：" + err.message);
+        b.textContent = old; b.disabled = false;
       }
-    };
-    document.getElementById("btnPs5LaunchSg").onclick = async () => {
-      const r = await fetch("/api/extract/ps5/launch", { method: "POST" });
-      const res = await r.json();
-      alert(res.message || res.error || "操作完成");
     };
     document.getElementById("btnRefreshSaves").onclick = loadDiscoveredSavesList;
-    document.getElementById("btnOpenSavesDir").onclick = async () => {
-      try {
-        const r = await fetch("/api/open-folder", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target: "saves" }),
-        });
-        const res = await r.json();
-        if (!res.ok) alert("打开目录失败：" + (res.error || ""));
-      } catch (err) {
-        alert("打开目录失败：" + err.message);
-      }
-    };
+    const btnOpenDir = document.getElementById("btnOpenSavesDir");
+    if (btnOpenDir) {
+      btnOpenDir.onclick = async () => {
+        try {
+          const r = await fetch("/api/open-folder", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ target: "saves" }),
+          });
+          const res = await r.json();
+          if (!res.ok) alert("打开目录失败：" + (res.error || ""));
+        } catch (err) {
+          alert("打开目录失败：" + err.message);
+        }
+      };
+    }
 
     loadDiscoveredSavesList();
     pollExtractStatus(true);
@@ -1915,8 +2134,36 @@
     btn.onclick = () => openSaveModal(btn.dataset.tab);
   });
   document.getElementById("smExtractBtn").onclick = () => openSaveModal("extract");
-  document.getElementById("saveModalBtn").onclick = () => openSaveModal("overview");
-  document.getElementById("trophyStrip").onclick = () => openSaveModal("trophies");
+  document.getElementById("saveModalBtn").onclick = () => openSaveModal(saveReport && saveReport.slot ? "overview" : "extract");
+  document.getElementById("trophyStrip").onclick = () => openSaveModal(saveReport && saveReport.slot ? "trophies" : "extract");
+
+  // 局域网手机副屏二维码弹窗
+  const lanModal = document.getElementById("lanModal");
+  document.getElementById("lanClose").onclick = () => { lanModal.style.display = "none"; };
+  lanModal.onclick = (e) => { if (e.target === lanModal) lanModal.style.display = "none"; };
+  document.getElementById("lanModalBtn").onclick = async () => {
+    lanModal.style.display = "flex";
+    const qrBox = document.getElementById("lanQrBox");
+    const urlText = document.getElementById("lanUrlText");
+    try {
+      const r = await fetch("/api/lan-info");
+      const info = await r.json();
+      urlText.textContent = info.lanUrl || info.url || "";
+      qrBox.innerHTML = info.qrSvg || "<span style='color:#333;font-size:12px;'>二维码生成失败</span>";
+    } catch (err) {
+      urlText.textContent = "获取失败: " + err.message;
+    }
+  };
+  document.getElementById("lanCopyBtn").onclick = async (e) => {
+    const txt = document.getElementById("lanUrlText").textContent;
+    try {
+      await navigator.clipboard.writeText(txt);
+      e.currentTarget.textContent = "已复制";
+      setTimeout(() => { e.currentTarget.textContent = "复制"; }, 1500);
+    } catch {
+      prompt("请手动复制地址：", txt);
+    }
+  };
   document.getElementById("syncBtn").onclick = async (e) => {
     const btn = e.currentTarget;
     btn.textContent = "↻ 同步中..."; btn.disabled = true;
@@ -1997,13 +2244,30 @@
 
   async function boot() {
     try {
+      // 手机端默认收起侧边栏，露出全屏地图
+      if (window.innerWidth <= 768) {
+        sidebar.classList.add("collapsed");
+        document.body.classList.remove("sidebar-open");
+        collapseBtn.textContent = "展开 »";
+      }
+      // 检测是否为 Android 离线 App 环境
+      fetch("/api/lan-info").then(r => r.json()).then(info => {
+        if (info && info.isAndroid) {
+          isAndroid = true;
+          const lb = document.getElementById("lanModalBtn");
+          const ld = document.getElementById("lanModalDiv");
+          if (lb) lb.style.display = "none";
+          if (ld) ld.style.display = "none";
+        }
+      }).catch(() => {});
+
       await Promise.all([loadProgress(), loadSaveReport()]);
       const [, meshResp] = await Promise.all([loadApiData(), fetch("/api/mesh")]);
       initWebGL(await meshResp.arrayBuffer());
       // 默认对准原版中心（罪恶城区域）
       camX = mapData.center[0];
       camY = mapData.center[1];
-      camZoom = 0.16;
+      camZoom = window.innerWidth <= 768 ? 0.11 : 0.16;
       loading.style.display = "none";
       needsRender = true;
       requestAnimationFrame(renderFrame);

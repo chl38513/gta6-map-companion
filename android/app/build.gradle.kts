@@ -1,0 +1,101 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("com.chaquo.python")
+}
+
+val syncPythonSources by tasks.registering {
+    doLast {
+        val repoRoot = rootProject.projectDir.parentFile
+        val dst = project.file("src/main/python/bundled")
+        if (dst.exists()) dst.deleteRecursively()
+        dst.mkdirs()
+
+        val pyFiles = listOf(
+            "app.py",
+            "qr_svg.py",
+            "sync_data.py",
+            "download_hq.py",
+            "download_trophies.py",
+            "import_save.py",
+            "save_manager.py",
+        )
+        for (name in pyFiles) {
+            val f = File(repoRoot, name)
+            if (f.exists()) f.copyTo(File(dst, name), overwrite = true)
+        }
+
+        val staticSrc = File(repoRoot, "static")
+        if (staticSrc.exists()) {
+            staticSrc.copyRecursively(File(dst, "static"), overwrite = true)
+        }
+
+        val sgCandidates = listOf(
+            File(repoRoot, "vendor/save-garage"),
+            File(repoRoot.parentFile, "save-garage"),
+        )
+        val sgSrc = sgCandidates.firstOrNull { File(it, "engine").exists() }
+        if (sgSrc != null) {
+            val sgDst = File(dst, "vendor/save-garage")
+            File(sgSrc, "engine").copyRecursively(File(sgDst, "engine"), overwrite = true)
+            val artSrc = File(sgSrc, "ui/art")
+            if (artSrc.exists()) {
+                artSrc.copyRecursively(File(sgDst, "ui/art"), overwrite = true)
+            }
+            for (doc in listOf("LICENSE", "NOTICE", "CREDITS.md")) {
+                val df = File(sgSrc, doc)
+                if (df.exists()) df.copyTo(File(sgDst, doc), overwrite = true)
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncPythonSources)
+}
+
+android {
+    namespace = "com.gta6map.companion"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.gta6map.companion"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 120
+        versionName = "1.2.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        pip {
+            install("cryptography")
+        }
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.webkit:webkit:1.11.0")
+}

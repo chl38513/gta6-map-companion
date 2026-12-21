@@ -6,13 +6,14 @@ PS5 奖杯 (55项含杯型与图标)，并全部离线缓存到 data/trophies/ �
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("GTA6_DATA_DIR") or (BASE_DIR / "data"))
 TROPHY_DIR = DATA_DIR / "trophies"
 
 API_URL = "https://router.gamersky.com/@/gameAchievementPage/index_v2/6.26.10/0/App_iOS"

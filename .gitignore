@@ -15,7 +15,10 @@ data/landmarks.json
 data/map_info.json
 data/trophies_meta.json
 
-# 查询输出截图、绿色打包产物与 Python 缓存
+# 查询输出截图、绿色打包产物、本地编译产物与 Python 缓存
+GTA6MapCompanion.exe
+launcher/webview2/
+data/server.log
 output/
 runtime/
 vendor/
@@ -24,3 +27,11 @@ __pycache__/
 *.pyc
 *.pyo
 *.tmp
+
+# Android Gradle 构建缓存与打包临时目录
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/python/bundled/
+android/app/src/main/assets/vendor/
