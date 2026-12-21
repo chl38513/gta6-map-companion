@@ -794,6 +794,9 @@
         <button class="bulk-btn" id="toggleAreasBtn" style="color:var(--gold);border-color:rgba(240,192,90,0.4);">🏷 区域地名：开</button>
         <button class="bulk-btn" id="syncBtn">↻ 同步最新</button>
       </div>
+      <div class="bulk-row" style="margin-top:6px;">
+        <button class="bulk-btn" id="toggleForceLod6Btn" style="flex:1;" title="开启后缩放全程保持最高精度 LOD6 矢量图（不切回粗略图）；中低端手机如全岛拖动卡顿可关闭">🔒 始终高精度(LOD6)：关</button>
+      </div>
     </div>
 
     <div id="catalogScroll"></div>
@@ -1217,6 +1220,71 @@
   const z6GpuCache = new Map(); // key -> { vao, count }
   const z6Pending = new Set();
   let z6BlocksMeta = [];
+  const FORCE_LOD6_KEY = "gta6_force_lod6_v1";
+  const isMobileDefault = window.innerWidth <= 768 || window.innerHeight <= 520;
+  let forceLod6 = (() => {
+    try {
+      const saved = localStorage.getItem(FORCE_LOD6_KEY);
+      if (saved !== null) return saved === "1";
+    } catch {}
+    return !isMobileDefault; // 桌面端默认开启始终高精度，手机端默认关闭防掉帧（旗舰机可手动开启）
+  })();
+  let z6PrewarmRunning = false;
+
+  function updateForceLod6Btn() {
+    const btn = document.getElementById("toggleForceLod6Btn");
+    if (!btn) return;
+    if (forceLod6) {
+      btn.textContent = "🔒 始终高精度(LOD6)：开";
+      btn.style.color = "var(--gold)";
+      btn.style.borderColor = "rgba(240,192,90,0.45)";
+    } else {
+      btn.textContent = "🔓 始终高精度(LOD6)：关";
+      btn.style.color = "";
+      btn.style.borderColor = "";
+    }
+  }
+
+  function prewarmAllZ6() {
+    if (z6PrewarmRunning || !z6BlocksMeta.length) return;
+    const missing = z6BlocksMeta.filter(b => !z6GpuCache.has(b.key) && !z6Pending.has(b.key));
+    if (!missing.length) return;
+    z6PrewarmRunning = true;
+    let idx = 0;
+    let active = 0;
+    const maxConc = 4;
+    function pump() {
+      if (!forceLod6) { z6PrewarmRunning = false; return; }
+      while (active < maxConc && idx < missing.length) {
+        const key = missing[idx++].key;
+        if (z6GpuCache.has(key) || z6Pending.has(key)) continue;
+        active++;
+        z6Pending.add(key);
+        fetch(`/api/block/${key}`)
+          .then(r => r.ok ? r.arrayBuffer() : null)
+          .then(buf => {
+            z6Pending.delete(key);
+            if (buf && gl) {
+              const count = new DataView(buf).getUint32(0, true);
+              const vao = createVaoFromBytes(new Uint8Array(buf, 4));
+              z6GpuCache.set(key, { vao, count });
+              needsRender = true;
+            }
+          })
+          .catch(() => z6Pending.delete(key))
+          .finally(() => {
+            active--;
+            if (idx < missing.length) setTimeout(pump, 16);
+            else if (active === 0) { z6PrewarmRunning = false; needsRender = true; }
+          });
+      }
+      if (active === 0 && idx >= missing.length) {
+        z6PrewarmRunning = false;
+        needsRender = true;
+      }
+    }
+    pump();
+  }
   let activeLodText = "概览 LOD2";
 
   let needsRender = true;
@@ -1495,20 +1563,29 @@
       const [wxMin, wyMin] = screenToWorld(0, 0);
       const [wxMax, wyMax] = screenToWorld(w, h);
 
-      // 当放大到一定程度时，自动按需流式加载并绘制 z=6 最高精度原图分块
+      // 始终高精度开启时全程使用 LOD6；关闭时将切入阈值放宽至 0.08 并预加载视野周边 25% 区域以消除切换顿挫
       let useZ6 = false;
       const visibleZ6 = [];
-      if (camZoom >= 0.14 && z6BlocksMeta.length > 0) {
+      const wantZ6 = (forceLod6 || camZoom >= 0.08) && z6BlocksMeta.length > 0;
+      if (wantZ6) {
+        const padX = (wxMax - wxMin) * 0.25;
+        const padY = (wyMax - wyMin) * 0.25;
         let allReady = true;
         for (const b of z6BlocksMeta) {
-          if (b.x1 < wxMin || b.x0 > wxMax || b.y1 < wyMin || b.y0 > wyMax) continue;
-          const gpu = z6GpuCache.get(b.key);
-          if (gpu) visibleZ6.push(gpu);
-          else { allReady = false; requestZ6Block(b.key); }
+          const inView = !(b.x1 < wxMin || b.x0 > wxMax || b.y1 < wyMin || b.y0 > wyMax);
+          if (inView) {
+            const gpu = z6GpuCache.get(b.key);
+            if (gpu) visibleZ6.push(gpu);
+            else { allReady = false; requestZ6Block(b.key); }
+          } else if (!(b.x1 < wxMin - padX || b.x0 > wxMax + padX || b.y1 < wyMin - padY || b.y0 > wyMax + padY)) {
+            if (!z6GpuCache.has(b.key)) requestZ6Block(b.key);
+          }
         }
         if (visibleZ6.length > 0 && allReady) useZ6 = true;
       }
-      activeLodText = useZ6 ? `原图最高精度 LOD6 (${visibleZ6.length}块)` : "矢量概览 LOD2";
+      activeLodText = useZ6
+        ? `${forceLod6 ? "锁定高精度" : "原图最高精度"} LOD6 (${visibleZ6.length}块)`
+        : (wantZ6 ? `高精度预热中 (${z6GpuCache.size}/${z6BlocksMeta.length}块)` : "矢量概览 LOD2");
 
       // Pass 1 -> FBO
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -3501,6 +3578,20 @@
       camY = mapData.center[1];
       camZoom = window.innerWidth <= 768 ? 0.11 : 0.16;
       loading.style.display = "none";
+      updateForceLod6Btn();
+      const flBtn = document.getElementById("toggleForceLod6Btn");
+      if (flBtn) {
+        flBtn.onclick = () => {
+          forceLod6 = !forceLod6;
+          try { localStorage.setItem(FORCE_LOD6_KEY, forceLod6 ? "1" : "0"); } catch {}
+          updateForceLod6Btn();
+          if (forceLod6) prewarmAllZ6();
+          needsRender = true;
+        };
+      }
+      if (forceLod6 && z6BlocksMeta.length > 0) {
+        setTimeout(prewarmAllZ6, 400);
+      }
       needsRender = true;
       requestAnimationFrame(renderFrame);
       startProgressSyncLoop();
@@ -3544,6 +3635,7 @@
         if (fresh && Array.isArray(fresh.z6Blocks) && fresh.z6Blocks.length > 0) {
           z6BlocksMeta = fresh.z6Blocks;
           z6Pending.clear();
+          if (forceLod6) prewarmAllZ6();
           needsRender = true;
         }
       } catch {}
