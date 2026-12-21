@@ -22,12 +22,14 @@ from typing import Any
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 SAVES_DIR = BASE_DIR / "saves"
-SG_ROOT = Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage"))
+_BUNDLED_SG = BASE_DIR / "vendor" / "save-garage"
+SG_ROOT = _BUNDLED_SG if _BUNDLED_SG.exists() else Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage"))
 SG_ENGINE = SG_ROOT / "engine"
 SG_VENDOR = SG_ROOT / "vendor"
 SG_APP_DATA = Path(os.environ.get("LOCALAPPDATA", "")) / "SaveGarage"
 SG_APP_DIR = Path(os.environ.get("SAVE_GARAGE_APP") or (BASE_DIR.parent / "Save Garage"))
-SG_PYTHON = SG_APP_DIR / "app" / "python" / "python.exe"
+_BUNDLED_PY = BASE_DIR / "runtime" / "python" / "python.exe"
+SG_PYTHON = _BUNDLED_PY if _BUNDLED_PY.exists() else (SG_APP_DIR / "app" / "python" / "python.exe")
 
 for p in (str(BASE_DIR), str(SG_ENGINE), str(SG_VENDOR)):
     if p not in sys.path:

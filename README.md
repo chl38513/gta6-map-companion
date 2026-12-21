@@ -18,15 +18,20 @@
   - **武器 / 载具 / 服装**：展示角色当前持有武器、车库实有载具高清图、图鉴发现进度、双主角衣柜统计与奢侈手表品牌；
   - **提取与导入**：支持 Xbox 云端一键提取、联动 Save Garage 提取 PS5 存档、拖拽上传本地存档文件与多槽位自由切换。
 
-## 运行环境与兼容性说明
+## 运行环境与下载方式
 
-> **注意**：当前仓库为源码版，**没有**打包成独立 `.exe`。在完全未安装 Python（且未安装 Save Garage）的电脑上**无法直接运行**。
+### 方式一：绿色便携版（推荐，零环境依赖）
+如果你没有安装 Python 或 Save Garage，请直接前往 [Releases](https://github.com/chl38513/gta6-map-companion/releases) 下载 **`gta6-map-companion-v1.1.0-win64-portable.zip`**：
+- 已内置便携版 Python 运行时（含 `cryptography`）与 `save-garage` 解析引擎及高清图资源；
+- **解压后直接双击 `启动GTA6地图.bat`**：首次启动会自动联网拉取地图点位、LOD2/LOD6 原图矢量块与官方成就/奖杯图标（约 30 秒），之后即可 100% 离线使用全部地图与 Xbox/PS5 存档解析功能。
+
+### 方式二：源码运行
 
 | 目标电脑环境 | 地图浏览 / 搜索 / 打卡 / 同步 | 命令行裁剪出图 (`query.py`) | Xbox / PS5 存档提取与解析 |
 | :--- | :---: | :---: | :---: |
-| **无 Python 且无 Save Garage** | ❌ 需先安装 Python 或 Save Garage | ❌ | ❌ |
-| **仅安装 Python 3.11+**（无第三方库） | ✅ 核心地图、搜索、打卡、`sync_data.py --landmarks-only` 零依赖可用<br>（首次跑 `download_hq.py` / `download_trophies.py` 需 `pip install requests`） | ❌ 需 `pip install pillow` | ❌ 需配套 `save-garage` 与 `cryptography` |
-| **安装 Save Garage + 同级 `save-garage` 源码**（推荐） | ✅ 完整可用（双击 `启动GTA6地图.bat` 自动调用其内置 Python） | 可选（系统 Python 装 `pillow`） | ✅ 完整可用 |
+| **下载 Release 绿色便携包** | ✅ 解压双击即用（首次自动初始化） | 可选 | ✅ 完整可用 |
+| **仅安装 Python 3.11+**（无第三方库） | ✅ 零依赖完整可用（含 `download_hq.py` / `download_trophies.py`） | ❌ 需 `pip install pillow` | ❌ 需配套 `save-garage` 与 `cryptography` |
+| **安装 Save Garage + 同级 `save-garage` 源码** | ✅ 完整可用 | 可选 | ✅ 完整可用 |
 
 ## 快速开始
 

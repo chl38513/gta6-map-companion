@@ -17,7 +17,8 @@ from typing import Any
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 SAVES_DIR = BASE_DIR / "saves"
-SG_ROOT = Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage"))
+_BUNDLED_SG = BASE_DIR / "vendor" / "save-garage"
+SG_ROOT = _BUNDLED_SG if _BUNDLED_SG.exists() else Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage"))
 SAVE_GARAGE_ENGINE = SG_ROOT / "engine"
 
 if str(SAVE_GARAGE_ENGINE) not in sys.path:

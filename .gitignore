@@ -15,8 +15,11 @@ data/landmarks.json
 data/map_info.json
 data/trophies_meta.json
 
-# 查询输出截图与 Python 缓存
+# 查询输出截图、绿色打包产物与 Python 缓存
 output/
+runtime/
+vendor/
+dist/
 __pycache__/
 *.pyc
 *.pyo

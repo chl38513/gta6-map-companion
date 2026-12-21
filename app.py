@@ -29,7 +29,14 @@ Z6_DIR = LMV_DIR / "z6"
 ICON_DIR = DATA_DIR / "icons"
 TROPHY_ICON_DIR = DATA_DIR / "trophies"
 STATIC_DIR = BASE_DIR / "static"
-SG_ART_DIR = Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage")) / "ui" / "art"
+def _resolve_sg_root() -> Path:
+    bundled = BASE_DIR / "vendor" / "save-garage"
+    if bundled.exists():
+        return bundled
+    return Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage"))
+
+
+SG_ART_DIR = _resolve_sg_root() / "ui" / "art"
 PROGRESS_PATH = DATA_DIR / "progress.json"
 SAVE_REPORT_PATH = DATA_DIR / "save_report.json"
 
@@ -558,6 +565,23 @@ def make_handler(state: MapState):
     return Handler
 
 
+def ensure_initial_data() -> None:
+    """首次在全新电脑上启动时，自动拉取地图点位、矢量分块与成就图标（仅需联网一次）。"""
+    need_landmarks = not (DATA_DIR / "landmarks.json").exists() or not (DATA_DIR / "map_info.json").exists()
+    need_hq = not (LMV_DIR / "manifest.json").exists() or not (LMV_DIR / "z2").exists() or not (LMV_DIR / "z6").exists()
+    need_trophies = not (DATA_DIR / "trophies_meta.json").exists()
+
+    if need_landmarks:
+        print("[首次初始化 1/3] 正在拉取地图点位与区域地名...")
+        subprocess.run([sys.executable, str(BASE_DIR / "sync_data.py"), "--landmarks-only"], check=True)
+    if need_hq:
+        print("[首次初始化 2/3] 正在下载原图矢量分块与分类图标（约 35 MB）...")
+        subprocess.run([sys.executable, str(BASE_DIR / "download_hq.py")], check=True)
+    if need_trophies:
+        print("[首次初始化 3/3] 正在下载 Xbox / PS5 官方成就与奖杯图标...")
+        subprocess.run([sys.executable, str(BASE_DIR / "download_trophies.py")], check=True)
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -568,6 +592,7 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
+    ensure_initial_data()
     state = MapState()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(state))
     url = f"http://{args.host}:{args.port}"

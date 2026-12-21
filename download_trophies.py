@@ -1,15 +1,15 @@
 """
-从游民星空成就接口拉取《GTA 6》官方简体中文 Xbox 成就 (54项含G点与图标) 与
-PS5 奖杯 (55项含杯型与图标)，并全部离线缓存到 data/trophies/ 目录。
+从游民星空成就接口拉取《GTA 6》官方简体中文 Xbox 成就 (55项含G点与图标) 与
+PS5 奖杯 (55项含杯型与图标)，并全部离线缓存到 data/trophies/ 目录（纯标准库，零第三方依赖）。
 """
 
 from __future__ import annotations
 
 import json
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-import requests
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -24,7 +24,7 @@ HEADERS = {
 }
 
 
-def fetch_platform(session: requests.Session, plat: str) -> list[dict]:
+def fetch_platform(plat: str) -> list[dict]:
     body = {
         "objectUserId": 0,
         "contentUrl": "?gsGameId=390549&gsAppChannel=chengJiu",
@@ -38,9 +38,9 @@ def fetch_platform(session: requests.Session, plat: str) -> list[dict]:
         "refreshScope": "singleGame",
         "refreshUserGames": False,
     }
-    r = session.post(API_URL, json=body, timeout=25)
-    r.raise_for_status()
-    data = r.json()
+    req = urllib.request.Request(API_URL, data=json.dumps(body).encode("utf-8"), headers=HEADERS, method="POST")
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
     items = []
     for el in data.get("listElements") or []:
         t = el.get("type") or ""
@@ -60,11 +60,8 @@ def fetch_platform(session: requests.Session, plat: str) -> list[dict]:
 
 def main() -> None:
     t0 = time.perf_counter()
-    session = requests.Session()
-    session.headers.update(HEADERS)
-
-    ps5_items = fetch_platform(session, "PS5")
-    xbox_items = fetch_platform(session, "Xbox")
+    ps5_items = fetch_platform("PS5")
+    xbox_items = fetch_platform("Xbox")
     print(f"拉取完成: PS5 奖杯 {len(ps5_items)} 项, Xbox 成就 {len(xbox_items)} 项 (总G点 {sum(x['gamerScore'] for x in xbox_items)}G)")
 
     (TROPHY_DIR / "ps5").mkdir(parents=True, exist_ok=True)
@@ -87,10 +84,11 @@ def main() -> None:
         url, dst = item
         if dst.exists() and dst.stat().st_size > 200:
             return dst.stat().st_size
-        r = requests.get(url, headers={"User-Agent": HEADERS["User-Agent"]}, timeout=25)
-        r.raise_for_status()
-        dst.write_bytes(r.content)
-        return len(r.content)
+        req = urllib.request.Request(url, headers={"User-Agent": HEADERS["User-Agent"]}, method="GET")
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            raw = resp.read()
+        dst.write_bytes(raw)
+        return len(raw)
 
     ok_cnt = 0
     total_bytes = 0
