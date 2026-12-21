@@ -478,14 +478,14 @@
   }
   .lan-tip { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 10px; text-align: left; }
 
-  /* 移动端 / 手机副屏响应式适配 */
-  @media (max-width: 768px) {
+  /* 移动端 / Android App 竖屏与横屏自适应布局 */
+  @media (max-width: 768px), (max-height: 520px) {
     #sidebar { width: 84vw; max-width: 320px; }
     #sidebar.collapsed { transform: translateX(-100%); }
     #collapseBtn { top: 88px; right: -44px; width: 44px; height: 38px; font-size: 12px; }
     body.sidebar-open #bottomBarWrap { left: 50%; }
     #bottomBarWrap {
-      bottom: max(12px, env(safe-area-inset-bottom));
+      bottom: max(10px, env(safe-area-inset-bottom));
       width: 94vw; max-width: 94vw;
     }
     .bottom-bar {
@@ -493,24 +493,57 @@
       padding: 5px 8px; gap: 4px; -webkit-overflow-scrolling: touch;
     }
     .bar-btn { font-size: 12px; padding: 6px 8px; white-space: nowrap; flex-shrink: 0; }
-    .bar-search { min-width: 150px; flex: 1; }
+    .bar-divider { display: none; }
+    .bar-search { min-width: 130px; flex: 1; }
     .bar-search input { width: 100%; font-size: 13px; }
     #searchPopup { width: 94vw; max-height: 46vh; }
-    .zoom-controls { right: 10px; bottom: 78px; gap: 6px; }
+    .zoom-controls { right: max(10px, env(safe-area-inset-right)); bottom: 72px; gap: 6px; }
     .zoom-btn { width: 38px; height: 38px; font-size: 18px; }
     .zoom-btn.sub { font-size: 11px; }
     #detailPopup {
-      right: 3vw; left: 3vw; top: auto; bottom: 74px;
-      width: auto; max-height: 52vh;
+      right: 3vw; left: 3vw; top: auto; bottom: 70px;
+      width: auto; max-height: 48vh;
     }
-    .sm-card { width: 96vw; height: 90vh; border-radius: 12px; }
-    .sm-head { padding: 12px 14px; }
+    .sm-card { width: 96vw; height: 92vh; border-radius: 12px; }
+    .sm-head { padding: 10px 14px; }
     .sm-tabs { padding: 0 10px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-    .sm-tab { white-space: nowrap; padding: 10px 11px; font-size: 12px; }
+    .sm-tab { white-space: nowrap; padding: 9px 11px; font-size: 12px; }
     .sm-body { padding: 12px 14px; }
     .sm-grid, .sm-grid-3 { grid-template-columns: 1fr; }
     #lanModalBtn, #lanModalDiv { display: none; }
-    #hud { top: 8px; right: 8px; bottom: auto; height: auto; font-size: 10px; padding: 3px 7px; }
+    #hud { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); bottom: auto; height: auto; font-size: 10px; padding: 3px 7px; }
+  }
+
+  /* 手机 / App 横屏专属优化：充分利用横向宽屏，不遮挡地图视野 */
+  @media (max-height: 520px) and (orientation: landscape) {
+    #sidebar { width: 276px; max-width: 44vw; }
+    #collapseBtn { top: 44px; height: 32px; }
+    .brand { padding: 8px 10px 6px; }
+    .brand-logo { font-size: 14px; margin-bottom: 4px; }
+    .trophy-strip { margin-top: 5px; padding: 4px 8px; font-size: 11px; }
+    .panel-sec { padding: 7px 10px; }
+    #bottomBarWrap {
+      bottom: max(8px, env(safe-area-inset-bottom));
+      width: auto; max-width: 82vw;
+    }
+    .bottom-bar { padding: 4px 8px; }
+    .bar-btn { font-size: 11px; padding: 5px 7px; }
+    .bar-search { min-width: 170px; }
+    #searchPopup { width: 420px; max-width: 82vw; max-height: 56vh; }
+    .zoom-controls { right: max(10px, env(safe-area-inset-right)); bottom: 56px; gap: 5px; }
+    .zoom-btn { width: 34px; height: 34px; font-size: 16px; }
+    .zoom-btn.sub { font-size: 10px; }
+    #detailPopup {
+      top: 10px; right: max(10px, env(safe-area-inset-right)); bottom: 56px; left: auto;
+      width: 310px; max-width: 44vw; max-height: none;
+    }
+    .sm-card { width: 96vw; height: 94vh; }
+    .sm-head { padding: 8px 14px; }
+    .sm-title { font-size: 14px; }
+    .sm-sub { font-size: 11px; }
+    .sm-tab { padding: 7px 10px; font-size: 12px; }
+    .sm-grid { grid-template-columns: 1fr 1fr; }
+    .sm-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
   }
 </style>
 </head>
@@ -597,6 +630,7 @@
     <button class="zoom-btn" id="zoomInBtn" title="放大">＋</button>
     <button class="zoom-btn" id="zoomOutBtn" title="缩小">－</button>
     <button class="zoom-btn sub" id="resetBtn" title="重置视角">全岛</button>
+    <button class="zoom-btn sub" id="rotateBtn" title="切换横屏 / 竖屏" style="display:none;">横/竖</button>
   </div>
 
   <!-- 原版风格标点详情弹窗 -->
@@ -2287,12 +2321,22 @@
 
   async function boot() {
     try {
-      // 手机端默认收起侧边栏，露出全屏地图
-      if (window.innerWidth <= 768) {
+      // 手机 / App 端默认收起侧边栏，露出全屏地图
+      if (window.innerWidth <= 768 || window.innerHeight <= 520) {
         sidebar.classList.add("collapsed");
         document.body.classList.remove("sidebar-open");
         collapseBtn.textContent = "展开 »";
       }
+      // Android App 内启用一键横竖屏切换按钮（即使系统锁了自动旋转也能随时切）
+      const rotBtn = document.getElementById("rotateBtn");
+      if (rotBtn && window.AndroidApp && typeof window.AndroidApp.toggleOrientation === "function") {
+        rotBtn.style.display = "flex";
+        rotBtn.onclick = () => window.AndroidApp.toggleOrientation();
+      }
+      // 监听屏幕旋屏与窗口尺寸变化，即时重绘 WebGL2 画布
+      const onViewportResize = () => { needsRender = true; };
+      window.addEventListener("resize", onViewportResize);
+      window.addEventListener("orientationchange", () => setTimeout(onViewportResize, 120));
       // 检测是否为 Android 离线 App 环境
       fetch("/api/lan-info").then(r => r.json()).then(info => {
         if (info && info.isAndroid) {

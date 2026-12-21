@@ -1,10 +1,13 @@
 package com.gta6map.companion
 
 import android.annotation.SuppressLint
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -53,6 +56,19 @@ class MainActivity : AppCompatActivity() {
                 displayZoomControls = false
             }
             webViewClient = WebViewClient()
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun toggleOrientation() {
+                    runOnUiThread {
+                        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                        requestedOrientation = if (isLand) {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        } else {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        }
+                    }
+                }
+            }, "AndroidApp")
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(
                     view: WebView?,
@@ -105,6 +121,15 @@ class MainActivity : AppCompatActivity() {
             waitForServer("$url/api/init-status", 15000)
             runOnUiThread {
                 webView.loadUrl(url)
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::webView.isInitialized) {
+            webView.post {
+                webView.evaluateJavascript("window.dispatchEvent(new Event('resize'));", null)
             }
         }
     }
