@@ -1176,6 +1176,14 @@
   let trophyGradeFilter = "all";
   let allLandmarks = [];
   let selectedCats = new Set(); // 当前侧边栏勾选的 catalogId
+  const SELECTED_CATS_KEY = "gta6_selected_cats_v1";
+  function saveSelectedCats() {
+    try {
+      localStorage.setItem(SELECTED_CATS_KEY, JSON.stringify([...selectedCats]));
+    } catch {}
+  }
+  window.addEventListener("pagehide", saveSelectedCats);
+  window.addEventListener("beforeunload", saveSelectedCats);
   let searchHighlightIds = null; // 搜索后临时高亮的点位集合
   let statusFilter = "all"; // all | done | todo
   let showMarkerNames = false;
@@ -1684,6 +1692,7 @@
         searchHighlightIds = null;
         if (allInGrpSelected) grp.catalogs.forEach(c => selectedCats.delete(c.id));
         else grp.catalogs.forEach(c => selectedCats.add(c.id));
+        saveSelectedCats();
         renderCatalogSidebar();
         needsRender = true;
       };
@@ -1710,6 +1719,7 @@
           searchHighlightIds = null;
           if (selectedCats.has(c.id)) selectedCats.delete(c.id);
           else selectedCats.add(c.id);
+          saveSelectedCats();
           renderCatalogSidebar();
           needsRender = true;
         };
@@ -1794,6 +1804,7 @@
       `;
       row.onclick = () => {
         selectedCats.add(lm.cid);
+        saveSelectedCats();
         renderCatalogSidebar();
         openDetail(lm, true);
         searchPopup.style.display = "none";
@@ -2066,12 +2077,14 @@
   document.getElementById("selectAllBtn").onclick = () => {
     searchHighlightIds = null;
     for (const g of mapData.groups) for (const c of g.catalogs) selectedCats.add(c.id);
+    saveSelectedCats();
     renderCatalogSidebar();
     needsRender = true;
   };
   document.getElementById("clearAllBtn").onclick = () => {
     searchHighlightIds = null;
     selectedCats.clear();
+    saveSelectedCats();
     renderCatalogSidebar();
     needsRender = true;
   };
@@ -3322,6 +3335,7 @@
       `;
       row.onclick = () => {
         selectedCats.add(lm.cid);
+        saveSelectedCats();
         renderCatalogSidebar();
         openDetail(lm, true);
         mSearchPopup.style.display = "none";
@@ -3387,21 +3401,40 @@
       };
     });
 
-    // 预加载原版分类图标
+    // 预加载原版分类图标并收集有效分类 ID
+    const validCatIds = new Set();
     for (const g of mapData.groups) {
       for (const c of g.catalogs) {
+        validCatIds.add(c.id);
         if (!iconImages.has(c.id)) {
           const img = new Image();
           img.onload = () => { needsRender = true; };
           img.src = c.icon;
           iconImages.set(c.id, img);
         }
-        if (c.isDefault && selectedCats.size === 0) selectedCats.add(c.id);
       }
     }
-    // 默认选中「重要」组里的常用点位，与原版首次打开体验一致
-    if (selectedCats.size === 0 && mapData.groups[0]) {
-      mapData.groups[0].catalogs.forEach(c => selectedCats.add(c.id));
+    // 优先恢复上次退出前保存的分类选择；仅在首次使用（无本地记录）时默认选中第一组
+    let restoredFromStorage = false;
+    try {
+      const rawSaved = localStorage.getItem(SELECTED_CATS_KEY);
+      if (rawSaved !== null) {
+        const arr = JSON.parse(rawSaved);
+        if (Array.isArray(arr)) {
+          selectedCats = new Set(arr.filter(id => validCatIds.has(id)));
+          restoredFromStorage = true;
+        }
+      }
+    } catch {}
+    if (!restoredFromStorage) {
+      for (const g of mapData.groups) {
+        for (const c of g.catalogs) {
+          if (c.isDefault && selectedCats.size === 0) selectedCats.add(c.id);
+        }
+      }
+      if (selectedCats.size === 0 && mapData.groups[0]) {
+        mapData.groups[0].catalogs.forEach(c => selectedCats.add(c.id));
+      }
     }
     renderCatalogSidebar();
   }
