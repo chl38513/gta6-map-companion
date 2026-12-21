@@ -25,6 +25,7 @@ data/server.log
 output/
 runtime/
 vendor/
+bundled_data/
 dist/
 __pycache__/
 *.pyc

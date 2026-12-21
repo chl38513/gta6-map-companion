@@ -367,6 +367,7 @@ VEHICLE_CN: dict[str, str] = {
     "furrowtc2350": "农用拖拉机 TC2350",
     "'85 futo": "85款 夫托",
     "'70 vapid ganado": "70款 威皮 甘纳多",
+    "'70 ganado": "70款 甘纳多",
     "gauntlet hellfire": "铁腕地狱火",
     "'69 gauntlet custom": "69款 铁腕改装版",
     "'32 golfer": "32款 高尔夫老爷车",
@@ -629,6 +630,13 @@ WEAPON_CN: dict[str, str] = {
     "survival knife": "求生刀",
     "torque wrench": "扭矩扳手",
     "cleaver": "切肉刀",
+    "fishing rod": "鱼竿",
+    "binoculars": "双筒望远镜",
+    "metal detector": "金属探测器",
+    "parachute": "降落伞",
+    "camera": "相机",
+    "jerry can": "汽油桶",
+    "fire extinguisher": "灭火器",
 }
 
 _WEAPON_PREFIX_CN: list[tuple[str, str]] = [

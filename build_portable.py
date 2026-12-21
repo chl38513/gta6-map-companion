@@ -21,10 +21,11 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "v1.2.0"
+VERSION = "v1.3.0"
 BASE_DIR = Path(__file__).resolve().parent
 DIST_DIR = BASE_DIR / "dist"
-STAGE_DIR = DIST_DIR / "GTA6MapCompanion"
+STAGE_PARENT = DIST_DIR / "_stage_build"
+STAGE_DIR = STAGE_PARENT / "GTA6MapCompanion"
 APP_SUBDIR = STAGE_DIR / "app"
 ZIP_PATH = DIST_DIR / f"gta6-map-companion-{VERSION}-win64-portable.zip"
 
@@ -115,8 +116,8 @@ def main() -> None:
 
     wv2_dir = _ensure_webview2_dlls()
 
-    if STAGE_DIR.exists():
-        shutil.rmtree(STAGE_DIR)
+    if STAGE_PARENT.exists():
+        shutil.rmtree(STAGE_PARENT)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
     APP_SUBDIR.mkdir(parents=True)
 
@@ -136,7 +137,7 @@ def main() -> None:
     for dll in ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll"):
         shutil.copy2(wv2_dir / dll, wv2_dst / dll)
 
-    print("[4/5] 打包 save-garage 引擎、PS5 传输模块、高清图与 GPLv3 许可文件到 app/vendor/save-garage/ ...")
+    print("[4/6] 打包 save-garage 引擎、PS5 传输模块、高清图与 GPLv3 许可文件到 app/vendor/save-garage/ ...")
     v_sg = APP_SUBDIR / "vendor" / "save-garage"
     shutil.copytree(SG_ROOT / "engine", v_sg / "engine", ignore=_ignore_pycache)
     if (SG_ROOT / "vendor" / "poc").exists():
@@ -146,17 +147,72 @@ def main() -> None:
         if (SG_ROOT / doc).exists():
             shutil.copy2(SG_ROOT / doc, v_sg / doc)
 
-    print(f"[5/5] 压缩生成 {ZIP_PATH.name} ...")
+    print("[5/6] 内置全部图片资源 + LOD2 概览矢量底图与 4800+ 点位到 app/bundled_data/ ...")
+    data_src = BASE_DIR / "data"
+    bd_dst = APP_SUBDIR / "bundled_data"
+    bd_dst.mkdir(parents=True, exist_ok=True)
+    for sub in ("icons", "trophies", "animals"):
+        if (data_src / sub).exists():
+            shutil.copytree(data_src / sub, bd_dst / sub)
+    for fname in ("trophies_meta.json", "landmarks.json", "map_info.json"):
+        if (data_src / fname).exists():
+            shutil.copy2(data_src / fname, bd_dst / fname)
+    if (data_src / "lmv" / "z2").exists():
+        (bd_dst / "lmv").mkdir(parents=True, exist_ok=True)
+        if (data_src / "lmv" / "manifest.json").exists():
+            shutil.copy2(data_src / "lmv" / "manifest.json", bd_dst / "lmv" / "manifest.json")
+        shutil.copytree(data_src / "lmv" / "z2", bd_dst / "lmv" / "z2")
+
+    # 额外生成 GitHub assets-backup 所需的两份独立资产包：矢量地图备份包 + 图片打包资源包
+    lmv_zip = DIST_DIR / "gta6-map-lmv-backup.zip"
+    if (data_src / "lmv").exists() and (data_src / "landmarks.json").exists():
+        with zipfile.ZipFile(lmv_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            for fname in ("landmarks.json", "map_info.json"):
+                fp = data_src / fname
+                if fp.exists():
+                    zf.write(fp, fname)
+            for fp in sorted((data_src / "lmv").rglob("*")):
+                if fp.is_file():
+                    zf.write(fp, fp.relative_to(data_src).as_posix())
+
+    img_zip = DIST_DIR / "gta6-map-images-pack.zip"
+    if bd_dst.exists():
+        with zipfile.ZipFile(img_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            for fp in sorted(bd_dst.rglob("*")):
+                if fp.is_file():
+                    zf.write(fp, fp.relative_to(bd_dst).as_posix())
+
+    print(f"[6/6] 压缩生成 {ZIP_PATH.name} ...")
     if ZIP_PATH.exists():
         ZIP_PATH.unlink()
     with zipfile.ZipFile(ZIP_PATH, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for fp in sorted(STAGE_DIR.rglob("*")):
             if fp.is_file():
-                rel = fp.relative_to(DIST_DIR)
+                rel = fp.relative_to(STAGE_PARENT)
                 zf.write(fp, rel)
 
+    # 同步最新代码与内置图片到 dist/GTA6MapCompanion/app/（即使 exe 正在运行也能安全覆盖脚本）
+    live_app = DIST_DIR / "GTA6MapCompanion" / "app"
+    if live_app.exists():
+        for fname in CORE_FILES:
+            src = APP_SUBDIR / fname
+            if src.exists():
+                try:
+                    shutil.copy2(src, live_app / fname)
+                except OSError:
+                    pass
+        try:
+            shutil.copy2(APP_SUBDIR / "static" / "index.html", live_app / "static" / "index.html")
+        except OSError:
+            pass
+        if (APP_SUBDIR / "bundled_data").exists():
+            shutil.copytree(APP_SUBDIR / "bundled_data", live_app / "bundled_data", dirs_exist_ok=True)
+    else:
+        shutil.copytree(STAGE_DIR, DIST_DIR / "GTA6MapCompanion")
+
+    shutil.rmtree(STAGE_PARENT, ignore_errors=True)
     mb = ZIP_PATH.stat().st_size / (1024 * 1024)
-    print(f"构建完成!\n  独立便携目录: {STAGE_DIR}\n  发布压缩包:   {ZIP_PATH} ({mb:.2f} MB, 耗时 {time.perf_counter() - t0:.1f}s)")
+    print(f"构建完成!\n  独立便携目录: {DIST_DIR / 'GTA6MapCompanion'}\n  发布压缩包:   {ZIP_PATH} ({mb:.2f} MB, 耗时 {time.perf_counter() - t0:.1f}s)")
 
 
 if __name__ == "__main__":

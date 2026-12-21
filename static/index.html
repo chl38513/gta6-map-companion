@@ -524,8 +524,19 @@
     #hud { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); bottom: auto; height: auto; font-size: 10px; padding: 3px 7px; }
   }
 
-  /* 手机 / App 横屏专属优化：缩小左侧栏比例并允许整体滚动，不压缩分类列表空间 */
+  /* 手机 / App 横屏专属优化：缩小左侧栏比例并允许整体滚动，左上角固定独立分类按钮避免被 overflow 裁切 */
+  #landCatBtn { display: none; }
   @media (max-height: 520px) and (orientation: landscape) {
+    #collapseBtn { display: none !important; }
+    #landCatBtn {
+      display: inline-flex; align-items: center; justify-content: center;
+      position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
+      z-index: 18; background: rgba(24, 26, 32, 0.92); color: var(--gold);
+      border: 1px solid rgba(240,192,90,0.45); border-radius: 8px;
+      padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+    body.sidebar-open #landCatBtn { display: none; }
     #sidebar {
       width: 232px; max-width: 34vw;
       overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -674,11 +685,12 @@
     }
     #mobileNavBar {
       position: absolute; left: 0; right: 0; bottom: 0; z-index: 18;
-      display: grid; grid-template-columns: repeat(4, 1fr);
+      display: grid; grid-template-columns: repeat(3, 1fr);
       background: rgba(20, 22, 28, 0.97); border-top: 1px solid rgba(255,255,255,0.1);
       padding: 5px 4px max(6px, env(safe-area-inset-bottom));
       box-shadow: 0 -4px 18px rgba(0,0,0,0.45);
     }
+    #mobileNavBar.has-peer { grid-template-columns: repeat(4, 1fr); }
     .mnav-btn {
       background: none; border: none; color: #cfd5e3; cursor: pointer;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -734,7 +746,7 @@
         <span id="trophyStripContent" style="display:flex;align-items:center;justify-content:space-between;width:100%;">🏆 加载中...</span>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:11px;color:#8e96a6;">
-        <span id="appVerLabel">版本 v1.2.0</span>
+        <span id="appVerLabel">版本 v1.3.0</span>
         <button class="text-link" id="checkUpdateBtn" style="font-size:11px;">⬆ 检查更新</button>
       </div>
     </div>
@@ -850,7 +862,10 @@
     </div>
   </div>
 
-  <!-- 手机竖屏专属：顶部悬浮搜索栏 + 底部 4 格均分导航栏 -->
+  <!-- 横屏独立左上角分类呼出键（不被侧边栏 overflow 裁切） -->
+  <button id="landCatBtn" title="展开分类菜单">☰ 分类</button>
+
+  <!-- 手机竖屏专属：顶部悬浮搜索栏 + 底部均分导航栏 -->
   <div id="mobileTopBar">
     <button class="mtb-cat-btn" id="mobileCatBtn">☰ 分类</button>
     <div class="mtb-search">
@@ -872,12 +887,10 @@
   <div id="mobileNavBar">
     <button class="mnav-btn" id="mnavSave"><span class="mnav-ico">🎮</span><span class="mnav-txt">档案</span></button>
     <button class="mnav-btn" id="mnavComp"><span class="mnav-ico">📖</span><span class="mnav-txt">图鉴</span></button>
-    <button class="mnav-btn" id="mnavSync"><span class="mnav-ico" id="mnavSyncIco">🔗</span><span class="mnav-txt" id="mnavSyncTxt">同步</span></button>
+    <button class="mnav-btn" id="mnavSync" style="display:none;"><span class="mnav-ico" id="mnavSyncIco">🔗</span><span class="mnav-txt" id="mnavSyncTxt">同步电脑</span></button>
     <button class="mnav-btn" id="mnavMore"><span class="mnav-ico">⋯</span><span class="mnav-txt">更多</span></button>
   </div>
   <div id="mobileMoreMenu">
-    <button class="mmore-item" id="mmoreAreas">🏷 区域地名：开</button>
-    <button class="mmore-item" id="mmoreSyncMap">↻ 同步最新地图数据</button>
     <button class="mmore-item" id="mmoreUpdate">⬆ 检查软件更新</button>
   </div>
 
@@ -1026,11 +1039,17 @@
       btn.style.display = "inline-flex";
       btn.textContent = peerConnected ? "🟢 电脑已连" : "🔗 同步电脑";
     }
+    const mNav = document.getElementById("mobileNavBar");
+    const mSyncBtn = document.getElementById("mnavSync");
     const mIco = document.getElementById("mnavSyncIco");
     const mTxt = document.getElementById("mnavSyncTxt");
-    if (mIco && mTxt && isAndroid) {
-      mIco.textContent = peerConnected ? "🟢" : "🔗";
-      mTxt.textContent = peerConnected ? "电脑已连" : "同步电脑";
+    if (mSyncBtn && mNav && isAndroid) {
+      mSyncBtn.style.display = "flex";
+      mNav.classList.add("has-peer");
+      if (mIco && mTxt) {
+        mIco.textContent = peerConnected ? "🟢" : "🔗";
+        mTxt.textContent = peerConnected ? "电脑已连" : "同步电脑";
+      }
     }
     if (tag) {
       if (peerConnected) {
@@ -1988,6 +2007,11 @@
   };
   document.getElementById("sidebarBackdrop").onclick = closeSidebarIfOpen;
   document.getElementById("mobileSidebarClose").onclick = closeSidebarIfOpen;
+  document.getElementById("landCatBtn").onclick = () => {
+    sidebar.classList.remove("collapsed");
+    document.body.classList.add("sidebar-open");
+    collapseBtn.textContent = "« 收起";
+  };
   document.getElementById("toggleNamesBtn").onclick = (e) => {
     showMarkerNames = !showMarkerNames;
     e.currentTarget.textContent = `显示标点名称：${showMarkerNames ? "开" : "关"}`;
@@ -2326,13 +2350,15 @@
     const desktopCardsHtml = isAndroid
       ? `<div class="sm-action-card xbox">
           <div class="sm-row-top" style="margin:0;">
-            <span class="sm-row-name" style="color:#7ae868;display:flex;align-items:center;gap:6px;">📱 手机离线存档解析</span>
+            <span class="sm-row-name" style="color:#7ae868;display:flex;align-items:center;gap:6px;">📱 手机离线存档解析${peerConfig.peerUrl ? " · 已连电脑" : ""}</span>
             <span class="sm-tag" id="xboxKeyBadge">检测密钥...</span>
           </div>
-          <div class="sm-row-sub" style="margin:0;">手机端支持纯离线解析手动导入的 Xbox（.asav / SARC*）与 PS5（.jsav / memory.dat）存档。若导入加密 Xbox 存档，首次需联网点击右侧「获取密钥」缓存一次。</div>
-          <div style="display:flex;gap:6px;">
+          <div class="sm-row-sub" style="margin:0;">支持纯离线解析导入的 .zip 迁移包、Xbox（.asav / SARC*）与 PS5（.jsav / memory.dat）存档${peerConfig.peerUrl ? "，也可直接从已连接的电脑端一键拉取存档。" : "。"}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            ${peerConfig.peerUrl ? `<button class="sm-btn-ps5" id="btnExPeerPull" style="flex:1;">⬇️ 拉取电脑最新存档</button><button class="dp-mini-btn" id="btnExPeerList" style="color:var(--gold);border-color:rgba(240,192,90,0.4);">📋 选择电脑存档</button>` : ""}
             <button class="dp-mini-btn" id="btnFetchKeys" style="display:none;">🔑 联网获取 Xbox 解密密钥</button>
           </div>
+          <div id="exPeerSaveList" style="display:none;max-height:170px;overflow-y:auto;flex-direction:column;gap:6px;margin-top:6px;"></div>
         </div>`
       : `<div class="sm-grid">
           <div class="sm-action-card xbox">
@@ -2430,6 +2456,55 @@
     dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); };
     dz.ondragleave = () => dz.classList.remove("over");
     dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); doUpload(e.dataTransfer.files[0]); };
+
+    const btnExPeerPull = document.getElementById("btnExPeerPull");
+    if (btnExPeerPull) {
+      btnExPeerPull.onclick = async (e) => {
+        await pullSaveFromPeer(peerConfig.peerUrl, "", e.currentTarget);
+        loadDiscoveredSavesList();
+      };
+    }
+    const btnExPeerList = document.getElementById("btnExPeerList");
+    if (btnExPeerList) {
+      btnExPeerList.onclick = async (e) => {
+        const b = e.currentTarget;
+        const box = document.getElementById("exPeerSaveList");
+        b.textContent = "读取中..."; b.disabled = true;
+        box.style.display = "flex";
+        box.innerHTML = "<div class='sm-row-sub'>正在读取电脑端存档列表...</div>";
+        try {
+          const r = await fetch("/api/peer/list-saves", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ peerUrl: peerConfig.peerUrl }),
+          });
+          const data = await r.json();
+          if (!data.ok) throw new Error(data.error || "读取失败");
+          const saves = data.saves || [];
+          if (!saves.length) { box.innerHTML = "<div class='sm-row-sub'>电脑端暂无存档。</div>"; return; }
+          box.innerHTML = "";
+          for (const s of saves) {
+            const row = document.createElement("div");
+            row.className = "sm-row";
+            row.style.padding = "7px 9px";
+            row.innerHTML = `
+              <div class="sm-row-top" style="margin:0;gap:6px;">
+                <span class="sm-row-name" style="font-size:12px;">[${(s.platform || "xbox").toUpperCase()}] ${s.slot} · ${s.title}</span>
+                <button class="dp-mini-btn" style="font-size:11px;flex-shrink:0;color:var(--gold);">⬇️ 拉取</button>
+              </div>`;
+            row.querySelector("button").onclick = async (ev) => {
+              await pullSaveFromPeer(peerConfig.peerUrl, s.path, ev.currentTarget);
+              loadDiscoveredSavesList();
+            };
+            box.appendChild(row);
+          }
+        } catch (err) {
+          box.innerHTML = `<div class='sm-row-sub' style='color:#ff7b86;'>读取失败：${err.message}</div>`;
+        } finally {
+          b.textContent = "📋 选择电脑存档"; b.disabled = false;
+        }
+      };
+    }
 
     // 绑定 Xbox & PS5 提取按钮（桌面端存在）
     const btnXbox = document.getElementById("btnXboxExtract");
@@ -3171,8 +3246,6 @@
     mMoreMenu.style.display = "none";
     if (isAndroid) {
       document.getElementById("peerSyncBtn").click();
-    } else {
-      document.getElementById("syncBtn").click();
     }
   };
   document.getElementById("mnavMore").onclick = (e) => {
@@ -3184,15 +3257,6 @@
       mMoreMenu.style.display = "none";
     }
   });
-  document.getElementById("mmoreAreas").onclick = () => {
-    document.getElementById("toggleAreasBtn").click();
-    document.getElementById("mmoreAreas").textContent = `🏷 区域地名：${showAreas ? "开" : "关"}`;
-    mMoreMenu.style.display = "none";
-  };
-  document.getElementById("mmoreSyncMap").onclick = () => {
-    mMoreMenu.style.display = "none";
-    document.getElementById("syncBtn").click();
-  };
   document.getElementById("mmoreUpdate").onclick = () => {
     mMoreMenu.style.display = "none";
     checkAppUpdate(true);

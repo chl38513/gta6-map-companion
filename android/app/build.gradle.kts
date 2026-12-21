@@ -35,6 +35,12 @@ val syncPythonSources by tasks.registering {
             staticSrc.copyRecursively(File(dst, "static"), overwrite = true)
         }
 
+        // 内置图片包（分类图标 + 奖杯/成就图 + 255张真实动物图）
+        val bundledDataSrc = File(repoRoot, "bundled_data")
+        if (bundledDataSrc.exists()) {
+            bundledDataSrc.copyRecursively(File(dst, "bundled_data"), overwrite = true)
+        }
+
         val sgCandidates = listOf(
             File(repoRoot, "vendor/save-garage"),
             File(repoRoot.parentFile, "save-garage"),
@@ -67,8 +73,8 @@ android {
         applicationId = "com.gta6map.companion"
         minSdk = 26
         targetSdk = 34
-        versionCode = 120
-        versionName = "1.2.0"
+        versionCode = 130
+        versionName = "1.3.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

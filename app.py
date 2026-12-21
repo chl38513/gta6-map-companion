@@ -19,16 +19,20 @@ import threading
 import time
 import urllib.request
 import webbrowser
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "v1.2.0"
+APP_VERSION = "v1.3.0"
 GITHUB_REPO = "chl38513/gta6-map-companion"
+ASSETS_BACKUP_TAG = "assets-backup"
+LMV_BACKUP_FILENAME = "gta6-map-lmv-backup.zip"
 IS_ANDROID = os.environ.get("GTA6_ANDROID") == "1"
 DATA_DIR = Path(os.environ.get("GTA6_DATA_DIR") or (BASE_DIR / "data"))
+BUNDLED_DATA_DIR = BASE_DIR / "bundled_data"
 LMV_DIR = DATA_DIR / "lmv"
 Z6_DIR = LMV_DIR / "z6"
 ICON_DIR = DATA_DIR / "icons"
@@ -36,6 +40,54 @@ TROPHY_ICON_DIR = DATA_DIR / "trophies"
 ANIMAL_IMG_DIR = DATA_DIR / "animals"
 STATIC_DIR = BASE_DIR / "static"
 SERVER_PORT = 8765
+
+
+def _resolve_asset(rel: str) -> Path | None:
+    """优先从用户 data/ 读取，不存在时只读回退到内置 bundled_data/（0 双倍占盘）。"""
+    p = DATA_DIR / rel
+    if p.exists():
+        return p
+    b = BUNDLED_DATA_DIR / rel
+    if b.exists():
+        return b
+    return None
+
+
+def _restore_map_from_github_backup() -> bool:
+    """当游民星空原接口无法下载时，自动从 GitHub Release 备份包（优先国内镜像）恢复矢量地图与点位。"""
+    orig = f"https://github.com/{GITHUB_REPO}/releases/download/{ASSETS_BACKUP_TAG}/{LMV_BACKUP_FILENAME}"
+    urls = [f"https://gh-proxy.com/{orig}", orig]
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp_zip = DATA_DIR / "_lmv_backup.zip.tmp"
+    for u in urls:
+        try:
+            INIT_STATUS.update(ready=False, stage="backup", message="原网站暂不可用，正在从 GitHub 镜像拉取矢量地图备份包...")
+            req = urllib.request.Request(u, headers={"User-Agent": "GTA6-Map-Companion/1.3"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+            if len(raw) < 1024 * 1024 or raw[:4] != b"PK\x03\x04":
+                continue
+            tmp_zip.write_bytes(raw)
+            with zipfile.ZipFile(tmp_zip, "r") as zf:
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    rel = Path(info.filename)
+                    if rel.is_absolute() or ".." in rel.parts:
+                        continue
+                    dst = (DATA_DIR / rel).resolve()
+                    try:
+                        dst.relative_to(DATA_DIR.resolve())
+                    except ValueError:
+                        continue
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(zf.read(info))
+            tmp_zip.unlink(missing_ok=True)
+            return (DATA_DIR / "landmarks.json").exists() and (LMV_DIR / "manifest.json").exists()
+        except Exception:
+            tmp_zip.unlink(missing_ok=True)
+            continue
+    return False
 
 INIT_STATUS: dict[str, object] = {"ready": True, "stage": "ready", "message": "就绪", "error": None}
 
@@ -673,8 +725,8 @@ def make_handler(state: MapState):
             if path.startswith("/api/icon/"):
                 fname = path[len("/api/icon/"):].strip("/")
                 if fname.endswith(".png") and fname[:-4].isdigit():
-                    fp = ICON_DIR / fname
-                    if fp.exists():
+                    fp = _resolve_asset(f"icons/{fname}")
+                    if fp is not None:
                         self._send(fp.read_bytes(), "image/png", cache="public, max-age=86400")
                         return
                 self._send(b"", "image/png", HTTPStatus.NOT_FOUND)
@@ -684,8 +736,8 @@ def make_handler(state: MapState):
                 rel = path[len("/api/trophy-icon/"):].strip("/")
                 parts = rel.split("/")
                 if len(parts) == 2 and parts[0] in ("ps5", "xbox") and parts[1].endswith(".jpg") and parts[1][:-4].isdigit():
-                    fp = TROPHY_ICON_DIR / parts[0] / parts[1]
-                    if fp.exists():
+                    fp = _resolve_asset(f"trophies/{parts[0]}/{parts[1]}")
+                    if fp is not None:
                         self._send(fp.read_bytes(), "image/jpeg", cache="public, max-age=86400")
                         return
                 self._send(b"", "image/jpeg", HTTPStatus.NOT_FOUND)
@@ -694,9 +746,10 @@ def make_handler(state: MapState):
             if path.startswith("/api/animal-img/"):
                 fname = path[len("/api/animal-img/"):].strip("/")
                 if fname and "/" not in fname and "\\" not in fname and ".." not in fname and fname.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
-                    fp = ANIMAL_IMG_DIR / fname
-                    if not fp.exists():
-                        # 首次按需在线拉取真实 GTA 6 动物图并永久离线缓存到 data/animals/
+                    fp = _resolve_asset(f"animals/{fname}")
+                    if fp is None:
+                        # 内置与本地均未命中时，按需在线拉取并缓存到 data/animals/
+                        fp_local = ANIMAL_IMG_DIR / fname
                         try:
                             ANIMAL_IMG_DIR.mkdir(parents=True, exist_ok=True)
                             url = f"https://www.gtabase.com/images/gta-6/animals/resized/{fname}"
@@ -710,10 +763,11 @@ def make_handler(state: MapState):
                             with urllib.request.urlopen(req, timeout=12) as r:
                                 raw = r.read()
                             if len(raw) > 500:
-                                fp.write_bytes(raw)
+                                fp_local.write_bytes(raw)
+                                fp = fp_local
                         except Exception:
                             pass
-                    if fp.exists():
+                    if fp is not None and fp.exists():
                         self._send(fp.read_bytes(), "image/jpeg", cache="public, max-age=86400")
                         return
                 self._send(b"", "image/jpeg", HTTPStatus.NOT_FOUND)
@@ -1248,6 +1302,34 @@ def make_handler(state: MapState):
                     removed = sum(1 for k in old_map if k not in new_map)
                     updated = sum(1 for k, v in new_map.items() if k in old_map and old_map[k] != v)
 
+                    # 顺手刷新 Xbox/PS5 全球成就达成率（跳过已缓存图标，耗时 < 1 秒）
+                    trophies_refreshed = False
+                    try:
+                        if IS_ANDROID:
+                            import download_trophies
+                            download_trophies.main()
+                        else:
+                            subprocess.run(
+                                [sys.executable, str(BASE_DIR / "download_trophies.py")],
+                                capture_output=True,
+                                text=True,
+                                timeout=30,
+                            )
+                        tmeta_p = DATA_DIR / "trophies_meta.json"
+                        if tmeta_p.exists() and SAVE_REPORT_PATH.exists():
+                            tmeta = json.loads(tmeta_p.read_text(encoding="utf-8"))
+                            rep = json.loads(SAVE_REPORT_PATH.read_text(encoding="utf-8"))
+                            plat = rep.get("platform") or "xbox"
+                            gs_list = tmeta.get("xbox" if plat == "xbox" else "ps5") or []
+                            t_items = ((rep.get("trophies") or {}).get("items") or [])
+                            for idx, it in enumerate(t_items):
+                                if idx < len(gs_list) and gs_list[idx].get("earnedRate"):
+                                    it["earnedRate"] = gs_list[idx]["earnedRate"]
+                            SAVE_REPORT_PATH.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+                            trophies_refreshed = True
+                    except Exception:
+                        pass
+
                     state.reload()
                     resp_obj = {
                         "ok": True,
@@ -1255,6 +1337,7 @@ def make_handler(state: MapState):
                         "added": added,
                         "updated": updated,
                         "removed": removed,
+                        "trophiesRefreshed": trophies_refreshed,
                     }
                     self._send(json.dumps(resp_obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 except Exception as exc:
@@ -1266,44 +1349,111 @@ def make_handler(state: MapState):
     return Handler
 
 
-def needs_initial_data() -> bool:
-    return (
-        not (DATA_DIR / "landmarks.json").exists()
-        or not (DATA_DIR / "map_info.json").exists()
-        or not (LMV_DIR / "manifest.json").exists()
-        or not (LMV_DIR / "z2").exists()
-        or not (LMV_DIR / "z6").exists()
-        or not (DATA_DIR / "trophies_meta.json").exists()
-    )
+def _seed_from_bundled() -> None:
+    """首次启动时，将内置的 LOD2 概览矢量图、4800+ 点位与地图配置秒级复制到 DATA_DIR，实现 0 等待离线启动。"""
+    if not BUNDLED_DATA_DIR.exists():
+        return
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    for fname in ("landmarks.json", "map_info.json"):
+        src = BUNDLED_DATA_DIR / fname
+        dst = DATA_DIR / fname
+        if src.exists() and not dst.exists():
+            try:
+                dst.write_bytes(src.read_bytes())
+            except Exception:
+                pass
+    b_lmv = BUNDLED_DATA_DIR / "lmv"
+    if b_lmv.exists():
+        LMV_DIR.mkdir(parents=True, exist_ok=True)
+        b_man = b_lmv / "manifest.json"
+        if b_man.exists() and not (LMV_DIR / "manifest.json").exists():
+            try:
+                (LMV_DIR / "manifest.json").write_bytes(b_man.read_bytes())
+            except Exception:
+                pass
+        b_z2 = b_lmv / "z2"
+        if b_z2.exists() and not (LMV_DIR / "z2").exists():
+            try:
+                import shutil
+                shutil.copytree(b_z2, LMV_DIR / "z2")
+            except Exception:
+                pass
 
 
-def ensure_initial_data(state: MapState) -> None:
-    """首次在全新电脑或手机上启动时，自动拉取地图点位、矢量分块与成就图标（仅需联网一次）。"""
+def _bg_fetch_z6(state: MapState) -> None:
+    """后台静默拉取最高精度 LOD6 (z6) 分块（优先游民原站，失败走 GitHub 备份），不阻塞用户进入地图。"""
     try:
-        if not (DATA_DIR / "landmarks.json").exists() or not (DATA_DIR / "map_info.json").exists():
-            INIT_STATUS.update(ready=False, stage="landmarks", message="[1/3] 正在拉取全部 4,800+ 地图点位与区域地名...")
-            if IS_ANDROID:
-                import sync_data
-                mi = sync_data.sync_map_info()
-                sync_data.sync_landmarks(mi)
-            else:
-                subprocess.run([sys.executable, str(BASE_DIR / "sync_data.py"), "--landmarks-only"], check=True)
-        if not (LMV_DIR / "manifest.json").exists() or not (LMV_DIR / "z2").exists() or not (LMV_DIR / "z6").exists():
-            INIT_STATUS.update(ready=False, stage="hq", message="[2/3] 正在下载原图矢量分块与 108 个分类图标（约 35 MB）...")
+        if Z6_DIR.exists() and len(list(Z6_DIR.glob("*.bin.gz"))) >= 90:
+            return
+        try:
             if IS_ANDROID:
                 import download_hq
                 download_hq.main()
             else:
                 subprocess.run([sys.executable, str(BASE_DIR / "download_hq.py")], check=True)
-        if not (DATA_DIR / "trophies_meta.json").exists():
-            INIT_STATUS.update(ready=False, stage="trophies", message="[3/4] 正在下载 110 张 Xbox / PS5 官方成就与奖杯图标...")
+        except Exception:
+            _restore_map_from_github_backup()
+        if Z6_DIR.exists() and len(list(Z6_DIR.glob("*.bin.gz"))) > 0:
+            state.reload()
+    except Exception:
+        pass
+
+
+def needs_initial_data() -> bool:
+    _seed_from_bundled()
+    has_trophies = _resolve_asset("trophies_meta.json") is not None
+    return (
+        not (DATA_DIR / "landmarks.json").exists()
+        or not (DATA_DIR / "map_info.json").exists()
+        or not (LMV_DIR / "manifest.json").exists()
+        or not (LMV_DIR / "z2").exists()
+        or not has_trophies
+    )
+
+
+def ensure_initial_data(state: MapState) -> None:
+    """首次启动拉取地图点位与矢量底图（优先游民原站，失败自动从 GitHub 备份包恢复）；内置图片包存在时免下载。"""
+    try:
+        need_map = (
+            not (DATA_DIR / "landmarks.json").exists()
+            or not (DATA_DIR / "map_info.json").exists()
+            or not (LMV_DIR / "manifest.json").exists()
+            or not (LMV_DIR / "z2").exists()
+            or not (LMV_DIR / "z6").exists()
+        )
+        if need_map:
+            try:
+                if not (DATA_DIR / "landmarks.json").exists() or not (DATA_DIR / "map_info.json").exists():
+                    INIT_STATUS.update(ready=False, stage="landmarks", message="[1/2] 正在从游民原站拉取全部 4,800+ 地图点位与区域地名...")
+                    if IS_ANDROID:
+                        import sync_data
+                        mi = sync_data.sync_map_info()
+                        sync_data.sync_landmarks(mi)
+                    else:
+                        subprocess.run([sys.executable, str(BASE_DIR / "sync_data.py"), "--landmarks-only"], check=True)
+                if not (LMV_DIR / "manifest.json").exists() or not (LMV_DIR / "z2").exists() or not (LMV_DIR / "z6").exists():
+                    INIT_STATUS.update(ready=False, stage="hq", message="[2/2] 正在下载原图矢量底图分块（约 34 MB）...")
+                    if IS_ANDROID:
+                        import download_hq
+                        download_hq.main()
+                    else:
+                        subprocess.run([sys.executable, str(BASE_DIR / "download_hq.py")], check=True)
+            except Exception as orig_err:
+                if not _restore_map_from_github_backup():
+                    raise orig_err
+
+        if _resolve_asset("trophies_meta.json") is None:
+            INIT_STATUS.update(ready=False, stage="trophies", message="正在下载 110 张 Xbox / PS5 官方成就与奖杯图标...")
             if IS_ANDROID:
                 import download_trophies
                 download_trophies.main()
             else:
                 subprocess.run([sys.executable, str(BASE_DIR / "download_trophies.py")], check=True)
-        if not ANIMAL_IMG_DIR.exists() or len(list(ANIMAL_IMG_DIR.glob("*.jpg"))) < 200:
-            INIT_STATUS.update(ready=False, stage="animals", message="[4/4] 正在缓存 245 张真实 GTA 6 动物图鉴图片（约 3 MB）...")
+
+        has_bundled_animals = (BUNDLED_DATA_DIR / "animals").exists() and len(list((BUNDLED_DATA_DIR / "animals").glob("*.jpg"))) >= 200
+        has_local_animals = ANIMAL_IMG_DIR.exists() and len(list(ANIMAL_IMG_DIR.glob("*.jpg"))) >= 200
+        if not has_bundled_animals and not has_local_animals:
+            INIT_STATUS.update(ready=False, stage="animals", message="正在缓存 255 张真实 GTA 6 动物图鉴图片（约 2.6 MB）...")
             try:
                 if IS_ANDROID:
                     import download_animals
@@ -1312,6 +1462,7 @@ def ensure_initial_data(state: MapState) -> None:
                     subprocess.run([sys.executable, str(BASE_DIR / "download_animals.py")], check=False)
             except Exception:
                 pass
+
         INIT_STATUS.update(ready=False, stage="mesh", message="正在打包 WebGL2 矢量缓存，即将进入地图...")
         state.reload()
         INIT_STATUS.update(ready=True, stage="ready", message="初始化完成！", error=None)
@@ -1335,6 +1486,8 @@ def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = T
     else:
         state.reload()
         INIT_STATUS.update(ready=True, stage="ready", message="就绪", error=None)
+        if not Z6_DIR.exists() or len(list(Z6_DIR.glob("*.bin.gz"))) < 90:
+            threading.Thread(target=_bg_fetch_z6, args=(state,), daemon=True).start()
 
     server = ThreadingHTTPServer((host, port), make_handler(state))
     if not IS_ANDROID:

@@ -35,6 +35,18 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Prepare bundled offline image pack (icons, trophies, real GTA 6 animals)
+        run: |
+          mkdir -p bundled_data
+          if curl -fsSL "https://github.com/chl38513/gta6-map-companion/releases/download/assets-backup/gta6-map-images-pack.zip" -o /tmp/imgpack.zip; then
+            unzip -qo /tmp/imgpack.zip -d bundled_data
+            echo "Loaded prebuilt image pack from assets-backup release."
+          else
+            echo "assets-backup release not found yet; generating image pack directly..."
+            GTA6_DATA_DIR="$PWD/bundled_data" python download_trophies.py || true
+            GTA6_DATA_DIR="$PWD/bundled_data" python download_animals.py || true
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:

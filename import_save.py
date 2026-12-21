@@ -21,8 +21,11 @@ _BUNDLED_SG = BASE_DIR / "vendor" / "save-garage"
 SG_ROOT = _BUNDLED_SG if _BUNDLED_SG.exists() else Path(os.environ.get("SAVE_GARAGE_ROOT") or (BASE_DIR.parent / "save-garage"))
 SAVE_GARAGE_ENGINE = SG_ROOT / "engine"
 
-if str(SAVE_GARAGE_ENGINE) not in sys.path:
-    sys.path.insert(0, str(SAVE_GARAGE_ENGINE))
+for _p in (str(BASE_DIR), str(SAVE_GARAGE_ENGINE)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import compendium_i18n
 
 import xboxsave
 import featurelib as fl
@@ -426,7 +429,8 @@ def _extract_weapons(jsav: bytes, cp: dict[str, Any], w_pics: dict[str, str]) ->
         pic = w_pics.get(wname.lower()) or w_pics.get(lbl.lower()) or ""
         owned.append({
             "owner": inv_owner.get(w.get("inv"), f"槽位{w.get('inv')}"),
-            "label": lbl,
+            "label": compendium_i18n.translate_weapon(lbl),
+            "enLabel": lbl,
             "kind": WEAPON_KIND_CN.get(kind_raw, kind_raw),
             "type": WEAPON_TYPE_CN.get(type_raw, type_raw),
             "image": pic,
@@ -440,7 +444,8 @@ def _extract_weapons(jsav: bytes, cp: dict[str, Any], w_pics: dict[str, str]) ->
         total_entries = len(entries)
         for e in entries:
             if e.get("discovered"):
-                discovered_list.append(e.get("label") or e.get("name") or e.get("id"))
+                raw_dn = e.get("label") or e.get("name") or e.get("id")
+                discovered_list.append(compendium_i18n.translate_weapon(str(raw_dn)))
 
     return {
         "ownedCount": len(owned),
@@ -462,7 +467,8 @@ def _extract_vehicles(jsav: bytes, cp: dict[str, Any], v_pics: dict[str, str]) -
         where_raw = v.get("where") or ""
         stor_raw = v.get("storage") or ""
         garage_list.append({
-            "label": lbl,
+            "label": compendium_i18n.translate_vehicle(lbl),
+            "enLabel": lbl,
             "owner": owner_cn.get((v.get("owner") or "").lower(), "共享"),
             "where": WHERE_CN.get(where_raw, where_raw),
             "storage": WHERE_CN.get(stor_raw, stor_raw),
@@ -477,7 +483,8 @@ def _extract_vehicles(jsav: bytes, cp: dict[str, Any], v_pics: dict[str, str]) -
     if v_type:
         for e in (v_type.get("entries") or []):
             if e.get("discovered"):
-                discovered_names.append(e.get("label") or e.get("name") or e.get("id"))
+                raw_vn = e.get("label") or e.get("name") or e.get("id")
+                discovered_names.append(compendium_i18n.translate_vehicle(str(raw_vn)))
 
     return {
         "garageCount": len(garage_list),
@@ -524,6 +531,10 @@ def _extract_trophies(jsav: bytes, platform: str) -> dict[str, Any]:
     tr = trophydata.read(jsav)
     aw_list = ((tr.get("awards") or {}).get("awards") or [])
     meta_path = DATA_DIR / "trophies_meta.json"
+    if not meta_path.exists():
+        bundled_meta = BASE_DIR / "bundled_data" / "trophies_meta.json"
+        if bundled_meta.exists():
+            meta_path = bundled_meta
     gs_list: list[dict[str, Any]] = []
     if meta_path.exists():
         try:
