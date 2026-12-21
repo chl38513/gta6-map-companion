@@ -18,11 +18,21 @@
   - **武器 / 载具 / 服装**：展示角色当前持有武器、车库实有载具高清图、图鉴发现进度、双主角衣柜统计与奢侈手表品牌；
   - **提取与导入**：支持 Xbox 云端一键提取、联动 Save Garage 提取 PS5 存档、拖拽上传本地存档文件与多槽位自由切换。
 
+## 运行环境与兼容性说明
+
+> **注意**：当前仓库为源码版，**没有**打包成独立 `.exe`。在完全未安装 Python（且未安装 Save Garage）的电脑上**无法直接运行**。
+
+| 目标电脑环境 | 地图浏览 / 搜索 / 打卡 / 同步 | 命令行裁剪出图 (`query.py`) | Xbox / PS5 存档提取与解析 |
+| :--- | :---: | :---: | :---: |
+| **无 Python 且无 Save Garage** | ❌ 需先安装 Python 或 Save Garage | ❌ | ❌ |
+| **仅安装 Python 3.11+**（无第三方库） | ✅ 核心地图、搜索、打卡、`sync_data.py --landmarks-only` 零依赖可用<br>（首次跑 `download_hq.py` / `download_trophies.py` 需 `pip install requests`） | ❌ 需 `pip install pillow` | ❌ 需配套 `save-garage` 与 `cryptography` |
+| **安装 Save Garage + 同级 `save-garage` 源码**（推荐） | ✅ 完整可用（双击 `启动GTA6地图.bat` 自动调用其内置 Python） | 可选（系统 Python 装 `pillow`） | ✅ 完整可用 |
+
 ## 快速开始
 
 ### 1. 环境准备
-- Python 3.11+（如需 Xbox 存档提取与解密，建议配合同级目录下的 `save-garage` 与 `Save Garage` 内置 Python 环境，或安装 `cryptography`）
-- 可通过环境变量自定义 `save-garage` 路径：`SAVE_GARAGE_ROOT`、`SAVE_GARAGE_APP`
+- Python 3.11+（推荐在同级目录放置 `save-garage` 源码仓库及安装 [Save Garage](https://github.com/NotHGM/save-garage)，`启动GTA6地图.bat` 会自动优先调用 `..\Save Garage\app\python\python.exe`）
+- 可通过环境变量自定义路径：`SAVE_GARAGE_ROOT`（指向 `save-garage` 源码目录）、`SAVE_GARAGE_APP`（指向 `Save Garage` 安装目录）
 
 ### 2. 初始化地图与图标缓存（首次运行需联网）
 ```bash
@@ -52,7 +62,14 @@ python app.py
 - `python query.py <关键词>`：终端毫秒级搜索点位并输出高清标注裁剪图至 `output/`
 - `python import_save.py --save <存档路径>`：命令行解析 Xbox / PS5 存档并同步更新 `data/progress.json` 与 `data/save_report.json`
 
-## 致谢
+## 参考项目与致谢
 
-- 地图数据与成就信息参考自游民星空《GTA 6》互动地图
-- 存档加解密与数据结构解析基于开源项目 [Save Garage](https://github.com/NotHGM/save-garage)
+本项目在开发过程中参考并复用了以下开源项目与公开数据源，特此鸣谢：
+
+1. **[NotHGM/save-garage](https://github.com/NotHGM/save-garage)**（GPL-3.0）
+   - 复用了其 `engine/` 下的 Xbox/PS5 存档解密与进度解析模块（`xboxsave`、`checklist`、`collectibles2`、`gangs`、`robberies`、`trophydata`、`garage`、`compendium`、`wardrobecheck` 等）以及 Xbox 云存档提取模块（`xbox_cloud`）；
+   - 复用了其 `ui/art/` 中的武器、载具及双主角高清图资源，并支持一键拉起 Save Garage 桌面端完成 PS5 局域网存档提取。
+2. **[alfizari/GTA-6-Save-decrypt](https://github.com/alfizari/GTA-6-Save-decrypt)**
+   - Xbox 存档按需拉取的社区公开解密密钥来源（通过 `save-garage` 的 `KEYS_SOURCE_URL` 按需下载并本地校验，本仓库不直接包含任何密钥文件）。
+3. **游民星空《GTA 6》互动地图**（https://www.gamersky.com/tools/map/gta6/）
+   - 界面布局参考了其 PC 端互动地图设计；地图点位、36 个区域地名、LMV1 矢量底图、分类图标以及 Xbox/PS5 官方简体中文成就与奖杯图标均同步自其公开接口。
