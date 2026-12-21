@@ -8,6 +8,7 @@ GTA 6 本地地图统一存档管理器（整合 save-garage 引擎）
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -16,6 +17,7 @@ import sys
 import threading
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -189,7 +191,172 @@ def parse_save_file(save_path: str | Path, merge_existing: bool = True) -> dict[
     return import_save.parse_and_sync(p, keys_path, merge_existing=merge_existing)
 
 
+def _merge_progress_json(incoming_raw: bytes) -> int:
+    """将压缩包中的 progress.json 与本机进度做并集合并，返回合并后总勾选数。"""
+    try:
+        inc = json.loads(incoming_raw.decode("utf-8"))
+        inc_ids = {int(x) for x in (inc.get("collectedIds") or [])}
+    except Exception:
+        return 0
+    if not inc_ids:
+        return 0
+    prog_path = DATA_DIR / "progress.json"
+    cur_ids: set[int] = set()
+    if prog_path.exists():
+        try:
+            cur = json.loads(prog_path.read_text(encoding="utf-8"))
+            cur_ids = {int(x) for x in (cur.get("collectedIds") or [])}
+        except Exception:
+            cur_ids = set()
+    merged = sorted(cur_ids | inc_ids)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "count": len(merged),
+        "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "rev": int(time.time() * 1000),
+        "collectedIds": merged,
+    }
+    tmp = prog_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(prog_path)
+    return len(merged)
+
+
+def export_save_zip(
+    save_path: str | Path | None = None,
+    include_bundle: bool = True,
+    out_path: Path | None = None,
+) -> tuple[str, bytes]:
+    """将指定存档（或当前/最新存档）打包为便于跨设备转移的 .zip，默认附带 keys.json 与 progress.json。"""
+    target: Path | None = Path(save_path) if save_path else None
+    if target is None:
+        rep_path = DATA_DIR / "save_report.json"
+        if rep_path.exists():
+            try:
+                sp = json.loads(rep_path.read_text(encoding="utf-8")).get("savePath")
+                if sp and Path(sp).exists():
+                    target = Path(sp)
+            except Exception:
+                pass
+    if target is None:
+        saves = list_discovered_saves().get("saves") or []
+        if saves:
+            target = Path(saves[0]["path"])
+
+    if target is None or not target.exists():
+        raise FileNotFoundError("未找到可导出的本地存档，请先提取或导入存档")
+
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    if target.is_dir():
+        zip_name = f"GTA6_Save_{target.name}.zip"
+    else:
+        slot_label = target.parent.name if target.name.lower() in ("0000-save game data", "memory.dat", "save.jsav") else target.stem
+        safe_slot = "".join(c if c.isalnum() or c in "._-" else "_" for c in slot_label)
+        zip_name = f"GTA6_Save_{safe_slot}_{stamp}.zip"
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        if target.is_dir():
+            for fp in sorted(target.rglob("*")):
+                if fp.is_file():
+                    rel = fp.relative_to(target.parent).as_posix()
+                    zf.write(fp, f"saves/{rel}")
+        else:
+            if target.name.lower() in ("0000-save game data", "memory.dat", "save.jsav"):
+                arc = f"saves/{target.parent.name}/{target.name}"
+            else:
+                arc = f"saves/{target.name}"
+            zf.write(target, arc)
+
+        if include_bundle:
+            for kc in (SAVES_DIR / "keys.json", SG_APP_DATA / "xbox" / "keys.json"):
+                if kc.exists() and kc.stat().st_size > 10:
+                    zf.write(kc, "keys.json")
+                    break
+            prog_path = DATA_DIR / "progress.json"
+            if prog_path.exists() and prog_path.stat().st_size > 2:
+                zf.write(prog_path, "progress.json")
+
+    data = buf.getvalue()
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(data)
+    return zip_name, data
+
+
+def _import_zip_bundle(filename: str, raw_bytes: bytes, merge_existing: bool = True) -> dict[str, Any]:
+    """安全解压用户上传的 .zip 存档包/迁移包：自动导入 keys.json、合并 progress.json 并解析最新存档槽位。"""
+    upload_dir = SAVES_DIR / "uploads"
+    stem = "".join(c if c.isalnum() or c in "._-" else "_" for c in Path(filename or "save_bundle.zip").stem) or "save_bundle"
+    extract_dir = upload_dir / f"{time.strftime('%Y%m%d_%H%M%S')}_{stem}"
+    extract_dir.mkdir(parents=True, exist_ok=True)
+
+    max_total = 128 * 1024 * 1024
+    total_written = 0
+    imported_keys = False
+    merged_progress_count = 0
+
+    with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            rel = Path(info.filename)
+            if rel.is_absolute() or ".." in rel.parts:
+                continue
+            data = zf.read(info)
+            total_written += len(data)
+            if total_written > max_total:
+                raise ValueError("压缩包解压体积超过 128 MB 限制")
+
+            low_name = rel.name.lower()
+            if low_name == "keys.json":
+                try:
+                    keys = xboxsave.parse_keys(data)
+                    SAVES_DIR.mkdir(parents=True, exist_ok=True)
+                    kj = xboxsave.keys_json(keys)
+                    (SAVES_DIR / "keys.json").write_bytes(kj.encode("utf-8") if isinstance(kj, str) else kj)
+                    imported_keys = True
+                except Exception:
+                    pass
+                continue
+
+            if low_name == "progress.json":
+                merged_progress_count = _merge_progress_json(data)
+                continue
+
+            dst = (extract_dir / rel).resolve()
+            try:
+                dst.relative_to(extract_dir.resolve())
+            except ValueError:
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+
+    # 扫描解压出来的全部故事模式存档，优先解析最新槽位
+    candidates: list[dict[str, Any]] = []
+    for fp in extract_dir.rglob("*"):
+        if not fp.is_file():
+            continue
+        probe = _probe_save_file(fp, f"导入压缩包 ({filename})")
+        if probe:
+            candidates.append(probe)
+
+    if not candidates:
+        if imported_keys or merged_progress_count > 0:
+            raise ValueError("压缩包中未发现 GTA 6 故事模式存档（但其中的密钥/进度已导入）")
+        raise ValueError("压缩包中未识别到有效的 Xbox 或 PS5 GTA 6 故事模式存档")
+
+    candidates.sort(key=lambda x: (x.get("time") or 0), reverse=True)
+    rep = parse_save_file(candidates[0]["path"], merge_existing=merge_existing)
+    rep["importedKeys"] = imported_keys
+    rep["mergedProgressCount"] = merged_progress_count
+    rep["extractedSlotCount"] = len(candidates)
+    return rep
+
+
 def import_uploaded_save(filename: str, raw_bytes: bytes, merge_existing: bool = True) -> dict[str, Any]:
+    if (filename or "").lower().endswith(".zip") or raw_bytes[:4] == b"PK\x03\x04":
+        return _import_zip_bundle(filename, raw_bytes, merge_existing=merge_existing)
     upload_dir = SAVES_DIR / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
     safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in (filename or "uploaded_save.asav"))
@@ -313,8 +480,23 @@ class ExtractJobManager:
                     self._log(f"已备份至本地 saves/{batch_dir.name}，正在解析最新故事槽位...")
                     newest = import_save.find_newest_story_slot(local_copy)
                     rep = parse_save_file(newest, merge_existing=True)
+                    zip_out = SAVES_DIR / f"GTA6_Xbox_{batch_dir.name}.zip"
+                    try:
+                        export_save_zip(local_copy, include_bundle=True, out_path=zip_out)
+                        self._log(f"已自动生成便携压缩包 saves/{zip_out.name}（附带密钥与进度，可直接发手机导入）")
+                    except Exception as zerr:
+                        self._log(f"自动打包 zip 失败（不影响本地解析）: {zerr}")
                     self._log(f"解析完成：{rep['slot']}「{rep['title']}」({rep['overallPercent']}%)")
-                    self._update(running=False, stage="done", result={"slot": rep["slot"], "title": rep["title"], "overallPercent": rep["overallPercent"]})
+                    self._update(
+                        running=False,
+                        stage="done",
+                        result={
+                            "slot": rep["slot"],
+                            "title": rep["title"],
+                            "overallPercent": rep["overallPercent"],
+                            "zipName": zip_out.name if zip_out.exists() else "",
+                        },
+                    )
                 finally:
                     ctrl.close()
             except Exception as exc:

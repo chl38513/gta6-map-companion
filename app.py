@@ -437,6 +437,24 @@ def make_handler(state: MapState):
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
+            if path == "/api/saves/export-zip":
+                try:
+                    qs = parse_qs(urlparse(self.path).query)
+                    sp = (qs.get("path") or [""])[0]
+                    bundle = (qs.get("bundle") or ["1"])[0] != "0"
+                    zip_name, zip_bytes = _sm().export_save_zip(save_path=sp or None, include_bundle=bundle)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", f'attachment; filename="{zip_name}"')
+                    self.send_header("Content-Length", str(len(zip_bytes)))
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    self.wfile.write(zip_bytes)
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                return
+
             if path == "/api/extract/status":
                 try:
                     st = _sm().JOBS.status()
@@ -536,7 +554,16 @@ def make_handler(state: MapState):
                         raise ValueError("上传的存档文件过小或为空")
                     rep = _sm().import_uploaded_save(fname, raw, merge_existing=not overwrite)
                     self._send(
-                        json.dumps({"ok": True, "slot": rep["slot"], "title": rep["title"], "platform": rep["platform"], "overallPercent": rep["overallPercent"]}, ensure_ascii=False).encode("utf-8"),
+                        json.dumps({
+                            "ok": True,
+                            "slot": rep["slot"],
+                            "title": rep["title"],
+                            "platform": rep["platform"],
+                            "overallPercent": rep["overallPercent"],
+                            "importedKeys": bool(rep.get("importedKeys")),
+                            "mergedProgressCount": int(rep.get("mergedProgressCount") or 0),
+                            "extractedSlotCount": int(rep.get("extractedSlotCount") or 0),
+                        }, ensure_ascii=False).encode("utf-8"),
                         "application/json; charset=utf-8",
                     )
                 except Exception as exc:

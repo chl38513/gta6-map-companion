@@ -1980,15 +1980,16 @@
         <div class="sm-logbox" id="exLogBox"></div>
       </div>
 
-      <div class="sm-sec-title">本地拖拽 / 选择存档文件直接解析（支持 Xbox ASAV 与 PS5 JSAV / memory.dat）</div>
+      <div class="sm-sec-title">本地拖拽 / 选择存档或 .zip 迁移包直接解析（支持 .zip / Xbox ASAV / PS5 JSAV）</div>
       <div class="sm-dropzone" id="saveDropzone">
-        点击选择或将 Xbox / PS5 存档文件拖到此处立即解析并同步完成度
-        <input type="file" id="saveFileInput" style="display:none;" />
+        点击选择或拖入 .zip 存档压缩包（含密钥与进度）或单个 Xbox / PS5 存档文件
+        <input type="file" id="saveFileInput" accept=".zip,.asav,.jsav,.slayer,.dat,*" style="display:none;" />
       </div>
 
       <div class="sm-sec-title">
         <span>已发现的本地存档槽位</span>
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <button class="text-link" id="btnExportBundleZip" title="打包当前最新存档 + Xbox 密钥 + 手动打卡进度为一个 .zip，方便直接传到手机或另一台电脑">📦 导出迁移包 (.zip)</button>
           <button class="text-link" id="btnReimportLatest" title="自动查找并重新解析最新的一份本地存档">↻ 重新导入最新存档</button>
           ${isAndroid ? "" : `<button class="text-link" id="btnOpenSavesDir" title="在资源管理器中打开 saves 存档目录">📂 打开本地目录</button>`}
           <button class="text-link" id="btnRefreshSaves">⟳ 刷新列表</button>
@@ -2015,7 +2016,12 @@
         await Promise.all([loadProgress(), loadSaveReport()]);
         renderCatalogSidebar();
         needsRender = true;
-        alert(`解析成功！[${res.platform.toUpperCase()}] ${res.slot}（总完成度 ${res.overallPercent}%）已同步到地图。`);
+        const extras = [];
+        if (res.importedKeys) extras.push("已导入 Xbox 密钥");
+        if (res.mergedProgressCount > 0) extras.push(`已合并手动进度（共 ${res.mergedProgressCount} 项）`);
+        if (res.extractedSlotCount > 1) extras.push(`共解压 ${res.extractedSlotCount} 个槽位`);
+        const extraStr = extras.length ? `\n附加操作：${extras.join(" · ")}` : "";
+        alert(`解析成功！[${res.platform.toUpperCase()}] ${res.slot}（总完成度 ${res.overallPercent}%）已同步到地图。${extraStr}`);
         openSaveModal("overview");
       } catch (err) {
         alert("上传解析失败：" + err.message);
@@ -2063,6 +2069,9 @@
         alert(res.message || res.error || "操作完成");
       };
     }
+    document.getElementById("btnExportBundleZip").onclick = () => {
+      window.location.href = "/api/saves/export-zip?bundle=1";
+    };
     document.getElementById("btnReimportLatest").onclick = async (e) => {
       const b = e.currentTarget;
       const old = b.textContent;
@@ -2139,11 +2148,17 @@
         div.innerHTML = `
           <div class="sm-row-top">
             <span class="sm-row-name">${platTag}${s.slot} · ${s.title}</span>
-            <button class="dp-mini-btn" style="font-size:11px;">${isCur ? "✓ 当前使用" : "解析此槽位"}</button>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button class="dp-mini-btn btn-slot-zip" style="font-size:11px;" title="导出此槽位 + 密钥 + 进度为 .zip">📦 .zip</button>
+              <button class="dp-mini-btn btn-slot-parse" style="font-size:11px;">${isCur ? "✓ 当前使用" : "解析此槽位"}</button>
+            </div>
           </div>
           <div class="sm-row-sub">${pctStr} · ${s.source}</div>
         `;
-        div.querySelector("button").onclick = async (e) => {
+        div.querySelector(".btn-slot-zip").onclick = () => {
+          window.location.href = `/api/saves/export-zip?path=${encodeURIComponent(s.path)}&bundle=1`;
+        };
+        div.querySelector(".btn-slot-parse").onclick = async (e) => {
           const b = e.currentTarget;
           b.textContent = "解析中..."; b.disabled = true;
           try {
