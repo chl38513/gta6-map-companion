@@ -81,9 +81,22 @@ android {
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("gta6map.keystore")
+            storePassword = "gta6mapcompanion"
+            keyAlias = "gta6map"
+            keyPassword = "gta6mapcompanion"
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

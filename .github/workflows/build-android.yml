@@ -11,6 +11,9 @@ on:
       - "*.py"
       - ".github/workflows/build-android.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -35,12 +38,12 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Prepare bundled offline image pack (icons, trophies, real GTA 6 animals)
+      - name: Prepare bundled offline image pack (icons, trophies, real GTA 6 animals, LOD2 map)
         run: |
           mkdir -p bundled_data
           if curl -fsSL "https://github.com/chl38513/gta6-map-companion/releases/download/assets-backup/gta6-map-images-pack.zip" -o /tmp/imgpack.zip; then
             unzip -qo /tmp/imgpack.zip -d bundled_data
-            echo "Loaded prebuilt image pack from assets-backup release."
+            echo "Loaded prebuilt image & LOD2 pack from assets-backup release."
           else
             echo "assets-backup release not found yet; generating image pack directly..."
             GTA6_DATA_DIR="$PWD/bundled_data" python download_trophies.py || true
@@ -52,7 +55,7 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Assemble Debug APK (ready to sideload)
+      - name: Assemble APK (fixed permanent signature)
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
 
@@ -61,3 +64,18 @@ jobs:
         with:
           name: gta6-map-companion-android-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Auto-attach APK to matching GitHub Release (if release exists)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)
+          TAG="v${VER}"
+          APK_NAME="gta6-map-companion-${TAG}-android.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Uploading ${APK_NAME} to GitHub Release ${TAG}..."
+            gh release upload "${TAG}" "${APK_NAME}" --clobber
+          else
+            echo "Release ${TAG} does not exist yet; skipping auto-attach."
+          fi
