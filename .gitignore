@@ -1,4 +1,5 @@
-# 个人存档、解密密钥与个人进度（切勿提交到公开仓库）
+# 个人存档、解密密钥、本地待办与个人进度（切勿提交到公开仓库）
+TODO.md
 saves/
 **/keys.json
 data/progress.json

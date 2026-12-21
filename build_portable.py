@@ -45,7 +45,6 @@ CORE_FILES = [
     "save_manager.py",
     "query.py",
     "README.md",
-    "TODO.md",
 ]
 
 
