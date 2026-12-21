@@ -43,21 +43,50 @@ def get_python_exe() -> str:
     return str(SG_PYTHON) if SG_PYTHON.exists() else sys.executable
 
 
+def _build_key_candidate_urls(url: str) -> list[str]:
+    """为 raw.githubusercontent.com 自动生成多个国内可直连的 CDN 镜像备选。"""
+    urls: list[str] = []
+    prefix = "https://raw.githubusercontent.com/"
+    if url.startswith(prefix):
+        parts = url[len(prefix):].split("/")
+        if len(parts) >= 4:
+            owner, repo, ref = parts[0], parts[1], parts[2]
+            rel_path = "/".join(parts[3:])
+            urls.append(f"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{ref}/{rel_path}")
+            urls.append(f"https://fastly.jsdelivr.net/gh/{owner}/{repo}@{ref}/{rel_path}")
+    urls.append(url)
+    urls.append(f"https://gh-proxy.com/{url}")
+    return urls
+
+
 def fetch_xbox_keys(dest: Path | None = None) -> Path:
-    """按需从社区公开源拉取 Xbox 解密密钥，校验格式后保存到本地 saves/keys.json（不随仓库分发）。"""
+    """按需从社区公开源（含 CDN 镜像兜底）拉取 Xbox 解密密钥，校验格式后保存到本地 saves/keys.json。"""
     url = getattr(xboxsave, "KEYS_SOURCE_URL", "")
     if not url:
         raise RuntimeError("save-garage 未定义 KEYS_SOURCE_URL")
-    req = urllib.request.Request(url, headers={"User-Agent": "GTA6-LocalMap/1.0", "Accept": "text/plain"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        max_len = int(getattr(xboxsave, "MAX_KEY_FILE", 262144))
-        raw = resp.read(max_len + 1)
-        if len(raw) > max_len:
-            raise RuntimeError("下载的密钥文件超过大小限制")
+    max_len = int(getattr(xboxsave, "MAX_KEY_FILE", 262144))
+    last_err: Exception | None = None
+    raw: bytes | None = None
+    for cand in _build_key_candidate_urls(url):
+        try:
+            req = urllib.request.Request(cand, headers={"User-Agent": "GTA6-LocalMap/1.0", "Accept": "text/plain"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = resp.read(max_len + 1)
+                if len(data) > max_len:
+                    raise RuntimeError("下载的密钥文件超过大小限制")
+                xboxsave.parse_keys(data)
+                raw = data
+                break
+        except Exception as exc:
+            last_err = exc
+            continue
+    if raw is None:
+        raise RuntimeError(f"所有密钥源均连接失败，最后错误：{last_err}")
     keys = xboxsave.parse_keys(raw)
     out = dest or (SAVES_DIR / "keys.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(xboxsave.keys_json(keys))
+    kj = xboxsave.keys_json(keys)
+    out.write_bytes(kj.encode("utf-8") if isinstance(kj, str) else kj)
     return out
 
 

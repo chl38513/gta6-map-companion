@@ -509,7 +509,8 @@
     .sm-tab { white-space: nowrap; padding: 10px 11px; font-size: 12px; }
     .sm-body { padding: 12px 14px; }
     .sm-grid, .sm-grid-3 { grid-template-columns: 1fr; }
-    #hud { top: 8px; right: 8px; font-size: 10px; padding: 3px 7px; }
+    #lanModalBtn, #lanModalDiv { display: none; }
+    #hud { top: 8px; right: 8px; bottom: auto; height: auto; font-size: 10px; padding: 3px 7px; }
   }
 </style>
 </head>
@@ -677,12 +678,16 @@
   const STORAGE_DONE = "gta6_collected_ids_v1";
   let collected = new Set();
 
+  let lastProgressKey = "";
+  let savingProgress = false;
+
   async function loadProgress() {
     try {
-      const r = await fetch("/api/progress");
+      const r = await fetch("/api/progress", { cache: "no-store" });
       const data = await r.json();
       const fileIds = Array.isArray(data.collectedIds) ? data.collectedIds : [];
       collected = new Set(fileIds);
+      lastProgressKey = `${data.rev || 0}|${data.updatedAt || ""}|${fileIds.length}`;
     } catch {
       collected = new Set();
     }
@@ -690,15 +695,53 @@
 
   async function saveProgress() {
     const arr = [...collected];
+    savingProgress = true;
     try {
-      await fetch("/api/progress", {
+      const r = await fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ collectedIds: arr }),
       });
+      const res = await r.json().catch(() => null);
+      if (res && res.rev) {
+        lastProgressKey = `${res.rev}|${arr.length}`;
+      }
     } catch (err) {
       console.error("保存本地进度文件失败:", err);
+    } finally {
+      savingProgress = false;
     }
+  }
+
+  // 桌面端与手机副屏实时同步：每 2 秒轻量轮询 /api/progress，感知其它设备的勾选变动
+  function startProgressSyncLoop() {
+    setInterval(async () => {
+      if (isAndroid || savingProgress || document.visibilityState === "hidden") return;
+      try {
+        const r = await fetch("/api/progress", { cache: "no-store" });
+        const data = await r.json();
+        const fileIds = Array.isArray(data.collectedIds) ? data.collectedIds : [];
+        const key = `${data.rev || 0}|${data.updatedAt || ""}|${fileIds.length}`;
+        if (key === lastProgressKey) return;
+        // 避免与刚完成的本地保存重复刷新
+        if (data.rev && lastProgressKey.startsWith(`${data.rev}|`)) {
+          lastProgressKey = key;
+          return;
+        }
+        lastProgressKey = key;
+        collected = new Set(fileIds);
+        renderCatalogSidebar();
+        if (selectedId !== null && detailPopup.style.display === "flex") {
+          const doneBtn = document.getElementById("dpDoneBtn");
+          if (doneBtn) {
+            const isDone = collected.has(selectedId);
+            doneBtn.textContent = isDone ? "✓ 已完成该点位" : "✓ 完成该点位";
+            doneBtn.className = "dp-done-btn" + (isDone ? " done" : "");
+          }
+        }
+        needsRender = true;
+      } catch {}
+    }, 2000);
   }
 
   let isAndroid = false;
@@ -2271,6 +2314,7 @@
       loading.style.display = "none";
       needsRender = true;
       requestAnimationFrame(renderFrame);
+      startProgressSyncLoop();
     } catch (err) {
       document.getElementById("loadText").textContent = "加载失败：" + err.message;
       console.error(err);

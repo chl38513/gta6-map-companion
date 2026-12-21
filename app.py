@@ -418,7 +418,7 @@ def make_handler(state: MapState):
                 if PROGRESS_PATH.exists():
                     self._send(PROGRESS_PATH.read_bytes(), "application/json; charset=utf-8")
                 else:
-                    self._send(b'{"collectedIds":[],"count":0,"updatedAt":""}', "application/json; charset=utf-8")
+                    self._send(b'{"collectedIds":[],"count":0,"updatedAt":"","rev":0}', "application/json; charset=utf-8")
                 return
 
             if path == "/api/save-report":
@@ -492,16 +492,18 @@ def make_handler(state: MapState):
                     raw = self.rfile.read(length) if length > 0 else b"{}"
                     body = json.loads(raw.decode("utf-8"))
                     ids = sorted({int(x) for x in (body.get("collectedIds") or [])})
+                    rev = int(time.time() * 1000)
                     payload = {
                         "count": len(ids),
                         "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "rev": rev,
                         "collectedIds": ids,
                     }
                     DATA_DIR.mkdir(parents=True, exist_ok=True)
                     tmp = PROGRESS_PATH.with_suffix(".json.tmp")
                     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
                     tmp.replace(PROGRESS_PATH)
-                    self._send(json.dumps({"ok": True, "count": len(ids)}).encode("utf-8"), "application/json; charset=utf-8")
+                    self._send(json.dumps({"ok": True, "count": len(ids), "rev": rev}).encode("utf-8"), "application/json; charset=utf-8")
                 except Exception as exc:
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
