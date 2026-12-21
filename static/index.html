@@ -524,8 +524,29 @@
     #hud { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); bottom: auto; height: auto; font-size: 10px; padding: 3px 7px; }
   }
 
-  /* 手机 / App 横屏专属优化：缩小左侧栏比例并允许整体滚动，左上角固定独立分类按钮避免被 overflow 裁切 */
+  /* 横屏独立左上角分类呼出键（不被侧边栏 overflow 裁切） */
   #landCatBtn { display: none; }
+  /* 高精矢量图后台下载进度悬浮条 */
+  #hqProgressPill {
+    display: none; position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    z-index: 24; background: rgba(22, 24, 30, 0.94); border: 1px solid rgba(240, 192, 90, 0.45);
+    border-radius: 10px; padding: 7px 12px; min-width: 230px; max-width: 88vw;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); backdrop-filter: blur(8px);
+    font-size: 12px; color: #eef1f7; flex-direction: column; gap: 5px;
+  }
+  #hqProgressPill.show { display: flex; }
+  .hq-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hq-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .hq-track { width: 100%; height: 4px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+  .hq-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #e5a838, #f8d878); transition: width 0.25s ease; }
+  .hq-act {
+    background: rgba(240,192,90,0.18); color: var(--gold); border: 1px solid rgba(240,192,90,0.45);
+    border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; flex-shrink: 0;
+  }
+  .hq-close { background: none; border: none; color: #9aa2b2; cursor: pointer; font-size: 13px; padding: 0 2px; flex-shrink: 0; }
+  @media (max-width: 768px) and (orientation: portrait) {
+    #hqProgressPill { top: calc(56px + env(safe-area-inset-top)); min-width: 210px; font-size: 11.5px; }
+  }
   @media (max-height: 520px) and (orientation: landscape) {
     #collapseBtn { display: none !important; }
     #landCatBtn {
@@ -864,6 +885,16 @@
 
   <!-- 横屏独立左上角分类呼出键（不被侧边栏 overflow 裁切） -->
   <button id="landCatBtn" title="展开分类菜单">☰ 分类</button>
+
+  <!-- 高精矢量图后台下载进度与自动热切换提示 -->
+  <div id="hqProgressPill">
+    <div class="hq-row">
+      <span class="hq-msg" id="hqProgressMsg">🗺 正在下载高精矢量图...</span>
+      <button class="hq-act" id="hqRetryBtn" style="display:none;">重试</button>
+      <button class="hq-close" id="hqCloseBtn" title="隐藏">✕</button>
+    </div>
+    <div class="hq-track" id="hqProgressTrack"><div class="hq-fill" id="hqProgressFill"></div></div>
+  </div>
 
   <!-- 手机竖屏专属：顶部悬浮搜索栏 + 底部均分导航栏 -->
   <div id="mobileTopBar">
@@ -3440,12 +3471,102 @@
       needsRender = true;
       requestAnimationFrame(renderFrame);
       startProgressSyncLoop();
+      startHqStatusWatcher();
       // 启动 3 秒后静默检查一次是否有新版本（离线自动忽略）
       setTimeout(() => checkAppUpdate(false), 3000);
     } catch (err) {
       document.getElementById("loadText").textContent = "加载失败：" + err.message;
       console.error(err);
     }
+  }
+
+  let hqWatcherTimer = null;
+  let hqDismissed = false;
+  function startHqStatusWatcher() {
+    const pill = document.getElementById("hqProgressPill");
+    const msgEl = document.getElementById("hqProgressMsg");
+    const fillEl = document.getElementById("hqProgressFill");
+    const trackEl = document.getElementById("hqProgressTrack");
+    const retryBtn = document.getElementById("hqRetryBtn");
+    const closeBtn = document.getElementById("hqCloseBtn");
+    if (!pill) return;
+
+    closeBtn.onclick = () => { hqDismissed = true; pill.classList.remove("show"); };
+    retryBtn.onclick = async () => {
+      hqDismissed = false;
+      retryBtn.style.display = "none";
+      trackEl.style.display = "block";
+      fillEl.style.width = "0%";
+      msgEl.textContent = "🗺 正在重新连接下载高精矢量图...";
+      pill.classList.add("show");
+      try { await fetch("/api/hq-retry", { method: "POST" }); } catch {}
+      pollHq();
+    };
+
+    async function hotReloadZ6() {
+      try {
+        const r = await fetch("/api/data");
+        if (!r.ok) return;
+        const fresh = await r.json();
+        if (fresh && Array.isArray(fresh.z6Blocks) && fresh.z6Blocks.length > 0) {
+          z6BlocksMeta = fresh.z6Blocks;
+          z6Pending.clear();
+          needsRender = true;
+        }
+      } catch {}
+    }
+
+    async function pollHq() {
+      if (hqWatcherTimer) { clearTimeout(hqWatcherTimer); hqWatcherTimer = null; }
+      try {
+        const r = await fetch("/api/hq-status");
+        if (!r.ok) return;
+        const st = await r.json();
+        if (st.state === "downloading") {
+          if (!hqDismissed) {
+            pill.classList.add("show");
+            trackEl.style.display = "block";
+            retryBtn.style.display = "none";
+            msgEl.textContent = "🗺 " + (st.message || `高精矢量图下载中 ${st.percent || 0}%`);
+            fillEl.style.width = `${Math.max(2, Math.min(100, Number(st.percent) || 0))}%`;
+          }
+          hqWatcherTimer = setTimeout(pollHq, 900);
+          return;
+        }
+        if (st.state === "ready" || (st.z6Count && st.z6Count >= 90)) {
+          if (z6BlocksMeta.length === 0) {
+            await hotReloadZ6();
+            if (!hqDismissed) {
+              pill.classList.add("show");
+              trackEl.style.display = "block";
+              retryBtn.style.display = "none";
+              fillEl.style.width = "100%";
+              msgEl.textContent = "✅ 高精矢量图已就绪，已自动切换清晰视图";
+              setTimeout(() => pill.classList.remove("show"), 3200);
+            }
+          } else {
+            pill.classList.remove("show");
+          }
+          return;
+        }
+        if (st.state === "error") {
+          if (!hqDismissed) {
+            pill.classList.add("show");
+            trackEl.style.display = "none";
+            retryBtn.style.display = "inline-block";
+            msgEl.textContent = "⚠ " + (st.message || "高精矢量图下载失败");
+          }
+          return;
+        }
+        // idle 且还没有 z6 时稍后再查一次
+        if (z6BlocksMeta.length === 0) {
+          hqWatcherTimer = setTimeout(pollHq, 1500);
+        }
+      } catch {
+        hqWatcherTimer = setTimeout(pollHq, 3000);
+      }
+    }
+    pollHq();
   }
 
   boot();

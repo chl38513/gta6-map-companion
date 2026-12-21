@@ -32,7 +32,7 @@ def _http_get(url: str, timeout: int = 30) -> bytes:
         return resp.read()
 
 
-def main() -> None:
+def main(progress_cb=None, skip_icons: bool = False) -> None:
     Z2_DIR.mkdir(parents=True, exist_ok=True)
     Z6_DIR.mkdir(parents=True, exist_ok=True)
     ICON_DIR.mkdir(parents=True, exist_ok=True)
@@ -66,16 +66,20 @@ def main() -> None:
 
     # 2. 下载全部分类图标
     icon_tasks: list[tuple[str, Path]] = []
-    seen: set[int] = set()
-    for grp in (map_info.get("landmarkCatalogGroups") or []):
-        for c in (grp.get("landmarkCatalogs") or []):
-            cid = c["id"]
-            iurl = c.get("iconUrl") or ""
-            if iurl.startswith("//"):
-                iurl = "https:" + iurl
-            if iurl and cid not in seen:
-                seen.add(cid)
-                icon_tasks.append((iurl, ICON_DIR / f"{cid}.png"))
+    if not skip_icons:
+        seen: set[int] = set()
+        for grp in (map_info.get("landmarkCatalogGroups") or []):
+            for c in (grp.get("landmarkCatalogs") or []):
+                cid = c["id"]
+                iurl = c.get("iconUrl") or ""
+                if iurl.startswith("//"):
+                    iurl = "https:" + iurl
+                if iurl and cid not in seen:
+                    seen.add(cid)
+                    icon_tasks.append((iurl, ICON_DIR / f"{cid}.png"))
+
+    all_tasks = block_tasks + icon_tasks
+    total_tasks = len(all_tasks)
 
     def dl(item: tuple[str, Path]) -> int:
         url, dst = item
@@ -88,10 +92,16 @@ def main() -> None:
     t0 = time.perf_counter()
     print(f"正在下载 {len(block_tasks)} 个矢量地图分块 (LOD2+LOD6) + {len(icon_tasks)} 个分类图标...")
     total_bytes = 0
+    done_cnt = 0
+    if progress_cb:
+        progress_cb(0, total_tasks, 0)
     with ThreadPoolExecutor(max_workers=12) as pool:
-        futs = [pool.submit(dl, t) for t in block_tasks + icon_tasks]
+        futs = [pool.submit(dl, t) for t in all_tasks]
         for f in as_completed(futs):
             total_bytes += f.result()
+            done_cnt += 1
+            if progress_cb:
+                progress_cb(done_cnt, total_tasks, total_bytes)
 
     print(f"完成! 总计 {total_bytes / (1024 * 1024):.2f} MB, 耗时 {time.perf_counter() - t0:.1f}s")
 

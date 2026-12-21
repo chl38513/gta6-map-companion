@@ -53,7 +53,7 @@ def _resolve_asset(rel: str) -> Path | None:
     return None
 
 
-def _restore_map_from_github_backup() -> bool:
+def _restore_map_from_github_backup(bg_mode: bool = False) -> bool:
     """当游民星空原接口无法下载时，自动从 GitHub Release 备份包（优先国内镜像）恢复矢量地图与点位。"""
     orig = f"https://github.com/{GITHUB_REPO}/releases/download/{ASSETS_BACKUP_TAG}/{LMV_BACKUP_FILENAME}"
     urls = [f"https://gh-proxy.com/{orig}", orig]
@@ -61,12 +61,34 @@ def _restore_map_from_github_backup() -> bool:
     tmp_zip = DATA_DIR / "_lmv_backup.zip.tmp"
     for u in urls:
         try:
-            INIT_STATUS.update(ready=False, stage="backup", message="原网站暂不可用，正在从 GitHub 镜像拉取矢量地图备份包...")
+            if bg_mode:
+                HQ_STATUS.update(state="downloading", source="github", percent=0, message="正在从 GitHub 镜像下载高精矢量图备份包...")
+            else:
+                INIT_STATUS.update(ready=False, stage="backup", message="原网站暂不可用，正在从 GitHub 镜像拉取矢量地图备份包...")
             req = urllib.request.Request(u, headers={"User-Agent": "GTA6-Map-Companion/1.3"})
             with urllib.request.urlopen(req, timeout=60) as r:
-                raw = r.read()
+                total_len = int(r.headers.get("Content-Length") or 0)
+                buf = bytearray()
+                while True:
+                    chunk = r.read(131072)
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
+                    if bg_mode and total_len > 0:
+                        pct = min(98, int(len(buf) * 100 / total_len))
+                        mb_done = len(buf) / (1024 * 1024)
+                        mb_tot = total_len / (1024 * 1024)
+                        HQ_STATUS.update(
+                            state="downloading",
+                            source="github",
+                            percent=pct,
+                            message=f"高精矢量图下载中（镜像）{mb_done:.1f}/{mb_tot:.1f} MB ({pct}%)",
+                        )
+            raw = bytes(buf)
             if len(raw) < 1024 * 1024 or raw[:4] != b"PK\x03\x04":
                 continue
+            if bg_mode:
+                HQ_STATUS.update(percent=99, message="正在解压高精矢量图分块...")
             tmp_zip.write_bytes(raw)
             with zipfile.ZipFile(tmp_zip, "r") as zf:
                 for info in zf.infolist():
@@ -90,6 +112,8 @@ def _restore_map_from_github_backup() -> bool:
     return False
 
 INIT_STATUS: dict[str, object] = {"ready": True, "stage": "ready", "message": "就绪", "error": None}
+HQ_STATUS: dict[str, object] = {"state": "idle", "done": 0, "total": 99, "percent": 0, "source": "", "message": "", "error": None}
+_HQ_LOCK = threading.Lock()
 
 
 def _lan_ip_score(ip: str) -> int:
@@ -688,6 +712,13 @@ def make_handler(state: MapState):
 
             if path == "/api/init-status":
                 self._send(json.dumps(INIT_STATUS, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return
+
+            if path == "/api/hq-status":
+                z6_cnt = len(list(Z6_DIR.glob("*.bin.gz"))) if Z6_DIR.exists() else 0
+                payload = dict(HQ_STATUS)
+                payload["z6Count"] = z6_cnt
+                self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
 
             if path == "/api/lan-info":
@@ -1345,6 +1376,12 @@ def make_handler(state: MapState):
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
+            if path == "/api/hq-retry":
+                if HQ_STATUS.get("state") != "downloading":
+                    threading.Thread(target=_bg_fetch_z6, args=(state,), daemon=True).start()
+                self._send(json.dumps({"ok": True, "status": HQ_STATUS}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return
+
             self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
 
     return Handler
@@ -1383,22 +1420,54 @@ def _seed_from_bundled() -> None:
 
 
 def _bg_fetch_z6(state: MapState) -> None:
-    """后台静默拉取最高精度 LOD6 (z6) 分块（优先游民原站，失败走 GitHub 备份），不阻塞用户进入地图。"""
+    """后台静默拉取最高精度 LOD6 (z6) 分块并实时回报进度（优先游民原站，失败走 GitHub 备份），完成后热刷新地图。"""
+    if not _HQ_LOCK.acquire(blocking=False):
+        return
     try:
-        if Z6_DIR.exists() and len(list(Z6_DIR.glob("*.bin.gz"))) >= 90:
+        existing = len(list(Z6_DIR.glob("*.bin.gz"))) if Z6_DIR.exists() else 0
+        if existing >= 90:
+            HQ_STATUS.update(state="ready", done=existing, total=existing, percent=100, message="高精矢量图已就绪", error=None)
             return
+
+        HQ_STATUS.update(state="downloading", done=0, total=129, percent=0, source="gamersky", message="正在连接游民原站下载高精矢量图...", error=None)
+
+        def on_prog(done: int, total: int, nbytes: int) -> None:
+            pct = min(99, int(done * 100 / max(1, total)))
+            mb = nbytes / (1024 * 1024)
+            HQ_STATUS.update(
+                state="downloading",
+                done=done,
+                total=total,
+                percent=pct,
+                source="gamersky",
+                message=f"高精矢量图下载中 {done}/{total} 块 · {mb:.1f} MB ({pct}%)",
+                error=None,
+            )
+
+        ok = False
         try:
-            if IS_ANDROID:
-                import download_hq
-                download_hq.main()
-            else:
-                subprocess.run([sys.executable, str(BASE_DIR / "download_hq.py")], check=True)
+            if str(BASE_DIR) not in sys.path:
+                sys.path.insert(0, str(BASE_DIR))
+            import download_hq
+            download_hq.main(progress_cb=on_prog, skip_icons=True)
+            ok = Z6_DIR.exists() and len(list(Z6_DIR.glob("*.bin.gz"))) >= 90
         except Exception:
-            _restore_map_from_github_backup()
-        if Z6_DIR.exists() and len(list(Z6_DIR.glob("*.bin.gz"))) > 0:
+            ok = False
+
+        if not ok:
+            ok = _restore_map_from_github_backup(bg_mode=True)
+
+        final_cnt = len(list(Z6_DIR.glob("*.bin.gz"))) if Z6_DIR.exists() else 0
+        if final_cnt > 0:
+            HQ_STATUS.update(percent=99, message="正在加载高精矢量图索引...")
             state.reload()
-    except Exception:
-        pass
+            HQ_STATUS.update(state="ready", done=final_cnt, total=final_cnt, percent=100, message="高精矢量图已就绪", error=None)
+        else:
+            HQ_STATUS.update(state="error", message="高精矢量图下载失败（离线或网络受限）", error="未能拉取高精矢量分块")
+    except Exception as exc:
+        HQ_STATUS.update(state="error", message="高精矢量图下载失败", error=str(exc))
+    finally:
+        _HQ_LOCK.release()
 
 
 def needs_initial_data() -> bool:
@@ -1497,6 +1566,9 @@ def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = T
                 INIT_STATUS.update(ready=True, stage="ready", message="就绪", error=None)
                 if not Z6_DIR.exists() or len(list(Z6_DIR.glob("*.bin.gz"))) < 90:
                     threading.Thread(target=_bg_fetch_z6, args=(state,), daemon=True).start()
+                else:
+                    cnt = len(list(Z6_DIR.glob("*.bin.gz")))
+                    HQ_STATUS.update(state="ready", done=cnt, total=cnt, percent=100, message="高精矢量图已就绪", error=None)
         except Exception as exc:
             INIT_STATUS.update(ready=False, stage="error", message="启动加载失败", error=str(exc))
 
