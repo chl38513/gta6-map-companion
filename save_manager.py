@@ -93,16 +93,12 @@ def fetch_xbox_keys(dest: Path | None = None) -> Path:
 
 
 def find_xbox_keys(auto_fetch: bool = False) -> Path:
-    candidates = [
-        SAVES_DIR / "keys.json",
-        SG_APP_DATA / "xbox" / "keys.json",
-    ]
-    for c in candidates:
-        if c.exists() and c.stat().st_size > 10:
-            return c
+    c = SAVES_DIR / "keys.json"
+    if c.exists() and c.stat().st_size > 10:
+        return c
     if auto_fetch:
         return fetch_xbox_keys(SAVES_DIR / "keys.json")
-    raise FileNotFoundError("未找到本地 Xbox 解密密钥 keys.json，请点击「自动获取 Xbox 密钥」联网拉取一次")
+    raise FileNotFoundError("未找到本地 Xbox 解密密钥 saves/keys.json，请点击「🔑 获取密钥」联网拉取一次")
 
 
 def _probe_save_file(path: Path, source_label: str) -> dict[str, Any] | None:
@@ -145,12 +141,9 @@ def _probe_save_file(path: Path, source_label: str) -> dict[str, Any] | None:
 
 
 def list_discovered_saves() -> dict[str, Any]:
-    """扫描本地与 SaveGarage 目录中的全部 Xbox / PS5 故事模式存档槽位。"""
+    """仅扫描当前程序自身的 saves 目录中的全部 Xbox / PS5 故事模式存档槽位。"""
     roots: list[tuple[Path, str]] = [
-        (SAVES_DIR, "本地 gta6/saves"),
-        (SG_APP_DATA / "xbox-cloud" / "downloads", "SaveGarage Xbox 云下载"),
-        (SG_APP_DATA / "decrypted-edits", "SaveGarage 已解密存档"),
-        (SG_APP_DATA / "downloads", "SaveGarage PS5 下载"),
+        (SAVES_DIR, "本地 saves"),
     ]
     found: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
@@ -173,7 +166,7 @@ def list_discovered_saves() -> dict[str, Any]:
                 found.append(info)
 
     found.sort(key=lambda x: (x.get("time") or 0), reverse=True)
-    has_keys = any(c.exists() for c in (SAVES_DIR / "keys.json", SG_APP_DATA / "xbox" / "keys.json"))
+    has_keys = (SAVES_DIR / "keys.json").exists() and (SAVES_DIR / "keys.json").stat().st_size > 10
     ps5_paired = (SG_APP_DATA / "pair.json").exists() or (SG_APP_DATA / "pairing.json").exists()
     return {
         "saves": found,
@@ -181,6 +174,67 @@ def list_discovered_saves() -> dict[str, Any]:
         "ps5Paired": ps5_paired,
         "sgAppData": str(SG_APP_DATA),
     }
+
+
+def delete_saved_slot(save_path: str | Path) -> dict[str, Any]:
+    """安全删除 saves 目录内的单个存档文件（若为当前激活存档则同步清空 save_report.json）。"""
+    p = Path(save_path).resolve()
+    root = SAVES_DIR.resolve()
+    try:
+        p.relative_to(root)
+    except ValueError:
+        raise PermissionError("仅允许清理程序 saves 目录内的本地存档")
+    if not p.exists():
+        return {"deleted": False, "reason": "文件已不存在"}
+    if p.name.lower() == "keys.json":
+        raise PermissionError("不在此处删除密钥文件 keys.json")
+
+    parent = p.parent
+    if p.is_file():
+        p.unlink()
+    elif p.is_dir():
+        shutil.rmtree(p)
+
+    # 若父目录在 saves 内且已空，向上清理空目录
+    cur = parent
+    while cur != root and cur.exists():
+        try:
+            if not any(cur.iterdir()):
+                cur.rmdir()
+                cur = cur.parent
+            else:
+                break
+        except Exception:
+            break
+
+    rep_path = DATA_DIR / "save_report.json"
+    if rep_path.exists():
+        try:
+            rep = json.loads(rep_path.read_text(encoding="utf-8"))
+            if rep.get("savePath") and Path(rep["savePath"]).resolve() == p:
+                rep_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+    return {"deleted": True}
+
+
+def clear_all_saves() -> dict[str, Any]:
+    """清空 saves 目录内全部拉取/导入的存档与 zip 包（保留 keys.json），并清除当前存档报告。"""
+    removed = 0
+    if SAVES_DIR.exists():
+        for child in list(SAVES_DIR.iterdir()):
+            if child.name.lower() == "keys.json":
+                continue
+            try:
+                if child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+                removed += 1
+            except Exception:
+                continue
+    (DATA_DIR / "save_report.json").unlink(missing_ok=True)
+    return {"removed": removed}
 
 
 def parse_save_file(save_path: str | Path, merge_existing: bool = True) -> dict[str, Any]:
@@ -269,10 +323,9 @@ def export_save_zip(
             zf.write(target, arc)
 
         if include_bundle:
-            for kc in (SAVES_DIR / "keys.json", SG_APP_DATA / "xbox" / "keys.json"):
-                if kc.exists() and kc.stat().st_size > 10:
-                    zf.write(kc, "keys.json")
-                    break
+            kc = SAVES_DIR / "keys.json"
+            if kc.exists() and kc.stat().st_size > 10:
+                zf.write(kc, "keys.json")
             prog_path = DATA_DIR / "progress.json"
             if prog_path.exists() and prog_path.stat().st_size > 2:
                 zf.write(prog_path, "progress.json")

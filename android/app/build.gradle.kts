@@ -14,11 +14,16 @@ val syncPythonSources by tasks.registering {
         val pyFiles = listOf(
             "app.py",
             "qr_svg.py",
+            "compendium_catalog.py",
+            "compendium_i18n.py",
+            "animal_images_map.json",
             "sync_data.py",
             "download_hq.py",
             "download_trophies.py",
+            "download_animals.py",
             "import_save.py",
             "save_manager.py",
+            "ps5_manager.py",
         )
         for (name in pyFiles) {
             val f = File(repoRoot, name)

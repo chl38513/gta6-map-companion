@@ -22,15 +22,18 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
+APP_VERSION = "v1.2.0"
+GITHUB_REPO = "chl38513/gta6-map-companion"
 IS_ANDROID = os.environ.get("GTA6_ANDROID") == "1"
 DATA_DIR = Path(os.environ.get("GTA6_DATA_DIR") or (BASE_DIR / "data"))
 LMV_DIR = DATA_DIR / "lmv"
 Z6_DIR = LMV_DIR / "z6"
 ICON_DIR = DATA_DIR / "icons"
 TROPHY_ICON_DIR = DATA_DIR / "trophies"
+ANIMAL_IMG_DIR = DATA_DIR / "animals"
 STATIC_DIR = BASE_DIR / "static"
 SERVER_PORT = 8765
 
@@ -222,6 +225,107 @@ def _save_peer_config(peer_url: str, auto_sync: bool = True) -> dict:
     return cfg
 
 
+def _parse_ver(v: str) -> tuple[int, ...]:
+    nums = []
+    for part in (v or "").lstrip("vV").split("."):
+        digits = "".join(c for c in part if c.isdigit())
+        nums.append(int(digits) if digits else 0)
+    return tuple(nums) if nums else (0,)
+
+
+def check_github_update() -> dict:
+    """检查 GitHub 最新 Release，支持直连 API + 国内镜像 API + 网页重定向三路兜底。"""
+    api_urls = [
+        f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+        f"https://gh-proxy.com/https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+    ]
+    latest_tag = ""
+    title = ""
+    notes = ""
+    release_url = f"https://github.com/{GITHUB_REPO}/releases/latest"
+    apk_url = ""
+    win_url = ""
+    apk_name = ""
+    win_name = ""
+    apk_mb = 0.0
+    win_mb = 0.0
+
+    last_err: Exception | None = None
+    for api_url in api_urls:
+        try:
+            req = urllib.request.Request(
+                api_url,
+                headers={"User-Agent": "GTA6-Map-Companion/1.2", "Accept": "application/vnd.github+json"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            tag = str(data.get("tag_name") or "").strip()
+            if not tag:
+                continue
+            latest_tag = tag
+            title = str(data.get("name") or latest_tag)
+            notes = str(data.get("body") or "")
+            release_url = str(data.get("html_url") or release_url)
+            for a in (data.get("assets") or []):
+                aname = str(a.get("name") or "")
+                durl = str(a.get("browser_download_url") or "")
+                mb = round(float(a.get("size") or 0) / (1024 * 1024), 2)
+                if aname.lower().endswith(".apk"):
+                    apk_url, apk_name, apk_mb = durl, aname, mb
+                elif aname.lower().endswith(".zip") and "win" in aname.lower():
+                    win_url, win_name, win_mb = durl, aname, mb
+            break
+        except Exception as exc:
+            last_err = exc
+            continue
+
+    if not latest_tag:
+        # 前两路失败时，通过 /releases/latest 302 跳转解析最新 tag
+        for web_url in (
+            f"https://github.com/{GITHUB_REPO}/releases/latest",
+            f"https://gh-proxy.com/https://github.com/{GITHUB_REPO}/releases/latest",
+        ):
+            try:
+                req = urllib.request.Request(web_url, headers={"User-Agent": "GTA6-Map-Companion/1.2"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    final_url = r.geturl()
+                if "/releases/tag/" in final_url:
+                    latest_tag = final_url.split("/releases/tag/")[-1].strip("/")
+                    title = latest_tag
+                    release_url = f"https://github.com/{GITHUB_REPO}/releases/tag/{latest_tag}"
+                    apk_name = f"gta6-map-companion-{latest_tag}-android.apk"
+                    win_name = f"gta6-map-companion-{latest_tag}-win64-portable.zip"
+                    apk_url = f"https://github.com/{GITHUB_REPO}/releases/download/{latest_tag}/{apk_name}"
+                    win_url = f"https://github.com/{GITHUB_REPO}/releases/download/{latest_tag}/{win_name}"
+                    break
+            except Exception as exc:
+                last_err = exc
+                continue
+
+    if not latest_tag:
+        raise RuntimeError(f"未能连接 GitHub 获取最新版本（{last_err}）")
+
+    dl_url = apk_url if IS_ANDROID else win_url
+    asset_name = apk_name if IS_ANDROID else win_name
+    asset_mb = apk_mb if IS_ANDROID else win_mb
+    mirror_url = f"https://gh-proxy.com/{dl_url}" if dl_url else ""
+
+    return {
+        "ok": True,
+        "currentVersion": APP_VERSION,
+        "latestVersion": latest_tag,
+        "hasUpdate": _parse_ver(latest_tag) > _parse_ver(APP_VERSION),
+        "title": title,
+        "notes": notes,
+        "releaseUrl": release_url,
+        "downloadUrl": dl_url,
+        "mirrorUrl": mirror_url,
+        "assetName": asset_name,
+        "assetSizeMb": asset_mb,
+        "isAndroid": IS_ANDROID,
+    }
+
+
 def _start_udp_discovery_responder(http_port: int) -> None:
     """桌面端后台监听局域网 UDP 广播，响应手机 App 的自动发现请求。"""
     def _loop() -> None:
@@ -274,6 +378,7 @@ def discover_lan_peers(timeout: float = 1.2) -> list[dict]:
     return list(found.values())
 
 _SAVE_MANAGER = None
+_PS5_MANAGER = None
 
 
 def _sm():
@@ -284,6 +389,16 @@ def _sm():
         import save_manager
         _SAVE_MANAGER = save_manager
     return _SAVE_MANAGER
+
+
+def _ps5():
+    global _PS5_MANAGER
+    if _PS5_MANAGER is None:
+        if str(BASE_DIR) not in sys.path:
+            sys.path.insert(0, str(BASE_DIR))
+        import ps5_manager
+        _PS5_MANAGER = ps5_manager
+    return _PS5_MANAGER
 
 PACK_VERT = struct.Struct("<fffI").pack
 
@@ -576,6 +691,34 @@ def make_handler(state: MapState):
                 self._send(b"", "image/jpeg", HTTPStatus.NOT_FOUND)
                 return
 
+            if path.startswith("/api/animal-img/"):
+                fname = path[len("/api/animal-img/"):].strip("/")
+                if fname and "/" not in fname and "\\" not in fname and ".." not in fname and fname.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                    fp = ANIMAL_IMG_DIR / fname
+                    if not fp.exists():
+                        # 首次按需在线拉取真实 GTA 6 动物图并永久离线缓存到 data/animals/
+                        try:
+                            ANIMAL_IMG_DIR.mkdir(parents=True, exist_ok=True)
+                            url = f"https://www.gtabase.com/images/gta-6/animals/resized/{fname}"
+                            req = urllib.request.Request(
+                                url,
+                                headers={
+                                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                                    "Referer": "https://www.gtabase.com/gta-6/animals/",
+                                },
+                            )
+                            with urllib.request.urlopen(req, timeout=12) as r:
+                                raw = r.read()
+                            if len(raw) > 500:
+                                fp.write_bytes(raw)
+                        except Exception:
+                            pass
+                    if fp.exists():
+                        self._send(fp.read_bytes(), "image/jpeg", cache="public, max-age=86400")
+                        return
+                self._send(b"", "image/jpeg", HTTPStatus.NOT_FOUND)
+                return
+
             if path.startswith("/api/sg-art/"):
                 rel = path[len("/api/sg-art/"):].strip("/")
                 if ".." not in rel and SG_ART_DIR.exists():
@@ -647,6 +790,24 @@ def make_handler(state: MapState):
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
+            if path == "/api/ps5/status":
+                try:
+                    st = _ps5().PS5_JOBS.status()
+                    self._send(json.dumps(st, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"running": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/ps5/discover":
+                try:
+                    consoles = _ps5().discover_ps5_consoles()
+                    self._send(json.dumps({"ok": True, "consoles": consoles}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "consoles": [], "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8")
+                return
+
             if path == "/api/health":
                 self._send(b'{"ok":true}', "application/json; charset=utf-8")
                 return
@@ -660,6 +821,28 @@ def make_handler(state: MapState):
                 self._send(json.dumps({"peers": peers}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
 
+            if path == "/api/check-update":
+                try:
+                    info = check_github_update()
+                    self._send(json.dumps(info, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "currentVersion": APP_VERSION, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8")
+                return
+
+            if path == "/api/compendium":
+                try:
+                    if str(BASE_DIR) not in sys.path:
+                        sys.path.insert(0, str(BASE_DIR))
+                    import compendium_catalog
+                    compendium_catalog.DATA_DIR = DATA_DIR
+                    payload = compendium_catalog.build_compendium_payload()
+                    self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
             self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:
@@ -669,6 +852,34 @@ def make_handler(state: MapState):
                 parts = rel.split("/")
                 if len(parts) == 2 and parts[0] in ("ps5", "xbox") and parts[1].endswith(".jpg") and parts[1][:-4].isdigit():
                     fp = TROPHY_ICON_DIR / parts[0] / parts[1]
+                    if fp.exists():
+                        self._send(fp.read_bytes(), "image/jpeg", cache="public, max-age=86400")
+                        return
+                self._send(b"", "image/jpeg", HTTPStatus.NOT_FOUND)
+                return
+
+            if path.startswith("/api/animal-img/"):
+                fname = path[len("/api/animal-img/"):].strip("/")
+                if fname and "/" not in fname and "\\" not in fname and ".." not in fname and fname.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                    fp = ANIMAL_IMG_DIR / fname
+                    if not fp.exists():
+                        # 首次按需在线拉取真实 GTA 6 动物图并永久离线缓存到 data/animals/
+                        try:
+                            ANIMAL_IMG_DIR.mkdir(parents=True, exist_ok=True)
+                            url = f"https://www.gtabase.com/images/gta-6/animals/resized/{fname}"
+                            req = urllib.request.Request(
+                                url,
+                                headers={
+                                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                                    "Referer": "https://www.gtabase.com/gta-6/animals/",
+                                },
+                            )
+                            with urllib.request.urlopen(req, timeout=12) as r:
+                                raw = r.read()
+                            if len(raw) > 500:
+                                fp.write_bytes(raw)
+                        except Exception:
+                            pass
                     if fp.exists():
                         self._send(fp.read_bytes(), "image/jpeg", cache="public, max-age=86400")
                         return
@@ -766,6 +977,22 @@ def make_handler(state: MapState):
                     self._send(err, "application/json; charset=utf-8")
                 return
 
+            if path == "/api/peer/list-saves":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8")) if length > 0 else {}
+                    peer_url = (body.get("peerUrl") or _load_peer_config().get("peerUrl") or "").strip().rstrip("/")
+                    if not peer_url:
+                        raise ValueError("请先连接或输入电脑端地址")
+                    req = urllib.request.Request(f"{peer_url}/api/saves", headers={"User-Agent": "GTA6-AndroidApp/1.0"})
+                    with urllib.request.urlopen(req, timeout=6) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                    self._send(json.dumps({"ok": True, "saves": data.get("saves") or []}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc), "saves": []}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                return
+
             if path == "/api/peer/pull-save":
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
@@ -773,7 +1000,9 @@ def make_handler(state: MapState):
                     peer_url = (body.get("peerUrl") or _load_peer_config().get("peerUrl") or "").strip().rstrip("/")
                     if not peer_url:
                         raise ValueError("请先填写或搜索连接电脑端地址")
-                    req = urllib.request.Request(f"{peer_url}/api/saves/export-zip?bundle=1", headers={"User-Agent": "GTA6-AndroidApp/1.0"})
+                    save_path = str(body.get("savePath") or "").strip()
+                    q = f"bundle=1&path={quote(save_path, safe='')}" if save_path else "bundle=1"
+                    req = urllib.request.Request(f"{peer_url}/api/saves/export-zip?{q}", headers={"User-Agent": "GTA6-AndroidApp/1.0"})
                     with urllib.request.urlopen(req, timeout=25) as r:
                         zip_bytes = r.read()
                     if len(zip_bytes) < 256 or zip_bytes[:4] != b"PK\x03\x04":
@@ -791,6 +1020,23 @@ def make_handler(state: MapState):
                         }, ensure_ascii=False).encode("utf-8"),
                         "application/json; charset=utf-8",
                     )
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/saves/delete":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8")) if length > 0 else {}
+                    if body.get("all"):
+                        res = _sm().clear_all_saves()
+                    else:
+                        sp = body.get("path") or ""
+                        if not sp:
+                            raise ValueError("缺少要删除的存档路径")
+                        res = _sm().delete_saved_slot(sp)
+                    self._send(json.dumps({"ok": True, **res}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 except Exception as exc:
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
@@ -875,6 +1121,50 @@ def make_handler(state: MapState):
             if path == "/api/extract/ps5/launch":
                 try:
                     ok, msg = _sm().JOBS.launch_save_garage_for_ps5()
+                    self._send(json.dumps({"ok": ok, "message": msg}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/ps5/signin":
+                try:
+                    ok, msg = _ps5().PS5_JOBS.start_garlic_signin()
+                    self._send(json.dumps({"ok": ok, "message": msg}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/ps5/signout":
+                _ps5().sign_out_garlic()
+                self._send(b'{"ok":true}', "application/json; charset=utf-8")
+                return
+
+            if path == "/api/ps5/pair":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8")) if length > 0 else {}
+                    ok, msg = _ps5().PS5_JOBS.start_ps5_pair(
+                        body.get("ps5Ip") or "",
+                        body.get("hostId") or "",
+                        body.get("firmware") or "",
+                        body.get("name") or "PS5",
+                    )
+                    self._send(json.dumps({"ok": ok, "message": msg}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/ps5/unpair":
+                _ps5().clear_ps5_pairing()
+                self._send(b'{"ok":true}', "application/json; charset=utf-8")
+                return
+
+            if path == "/api/ps5/download":
+                try:
+                    ok, msg = _ps5().PS5_JOBS.start_ps5_download()
                     self._send(json.dumps({"ok": ok, "message": msg}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 except Exception as exc:
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
@@ -1006,12 +1296,22 @@ def ensure_initial_data(state: MapState) -> None:
             else:
                 subprocess.run([sys.executable, str(BASE_DIR / "download_hq.py")], check=True)
         if not (DATA_DIR / "trophies_meta.json").exists():
-            INIT_STATUS.update(ready=False, stage="trophies", message="[3/3] 正在下载 110 张 Xbox / PS5 官方成就与奖杯图标...")
+            INIT_STATUS.update(ready=False, stage="trophies", message="[3/4] 正在下载 110 张 Xbox / PS5 官方成就与奖杯图标...")
             if IS_ANDROID:
                 import download_trophies
                 download_trophies.main()
             else:
                 subprocess.run([sys.executable, str(BASE_DIR / "download_trophies.py")], check=True)
+        if not ANIMAL_IMG_DIR.exists() or len(list(ANIMAL_IMG_DIR.glob("*.jpg"))) < 200:
+            INIT_STATUS.update(ready=False, stage="animals", message="[4/4] 正在缓存 245 张真实 GTA 6 动物图鉴图片（约 3 MB）...")
+            try:
+                if IS_ANDROID:
+                    import download_animals
+                    download_animals.main()
+                else:
+                    subprocess.run([sys.executable, str(BASE_DIR / "download_animals.py")], check=False)
+            except Exception:
+                pass
         INIT_STATUS.update(ready=False, stage="mesh", message="正在打包 WebGL2 矢量缓存，即将进入地图...")
         state.reload()
         INIT_STATUS.update(ready=True, stage="ready", message="初始化完成！", error=None)

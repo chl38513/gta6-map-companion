@@ -38,11 +38,16 @@ CSC_EXE = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
 CORE_FILES = [
     "app.py",
     "qr_svg.py",
+    "compendium_catalog.py",
+    "compendium_i18n.py",
+    "animal_images_map.json",
     "sync_data.py",
     "download_hq.py",
     "download_trophies.py",
+    "download_animals.py",
     "import_save.py",
     "save_manager.py",
+    "ps5_manager.py",
     "query.py",
     "README.md",
 ]
@@ -131,9 +136,11 @@ def main() -> None:
     for dll in ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll"):
         shutil.copy2(wv2_dir / dll, wv2_dst / dll)
 
-    print("[4/5] 打包 save-garage 引擎、高清图与 GPLv3 许可文件到 app/vendor/save-garage/ ...")
+    print("[4/5] 打包 save-garage 引擎、PS5 传输模块、高清图与 GPLv3 许可文件到 app/vendor/save-garage/ ...")
     v_sg = APP_SUBDIR / "vendor" / "save-garage"
     shutil.copytree(SG_ROOT / "engine", v_sg / "engine", ignore=_ignore_pycache)
+    if (SG_ROOT / "vendor" / "poc").exists():
+        shutil.copytree(SG_ROOT / "vendor" / "poc", v_sg / "vendor" / "poc", ignore=_ignore_pycache)
     shutil.copytree(SG_ROOT / "ui" / "art", v_sg / "ui" / "art", ignore=_ignore_pycache)
     for doc in ("LICENSE", "NOTICE", "CREDITS.md"):
         if (SG_ROOT / doc).exists():

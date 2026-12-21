@@ -1,5 +1,6 @@
 # 个人存档、解密密钥、本地待办与个人进度（切勿提交到公开仓库）
 TODO.md
+待处理问题.md
 saves/
 **/keys.json
 data/progress.json
@@ -12,6 +13,7 @@ data/basemap.png
 data/basemap_meta.json
 data/icons/
 data/trophies/
+data/animals/
 data/landmarks.json
 data/map_info.json
 data/trophies_meta.json

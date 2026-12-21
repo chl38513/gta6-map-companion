@@ -737,6 +737,18 @@ def parse_jsav_and_sync(
     progress_path.write_text(json.dumps(progress_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 5. 保存完整存档档案报告 data/save_report.json
+    compendium_hashes: dict[str, dict[str, int]] = {"animals": {}, "vehicles": {}, "weapons": {}}
+    for t in (cp.get("types") or []):
+        g = str(t.get("group") or "")
+        if g in compendium_hashes:
+            for e in (t.get("entries") or []):
+                if e.get("discovered"):
+                    try:
+                        h_int = int(str(e["id"]).replace("0x", ""), 16)
+                        compendium_hashes[g][str(h_int)] = int(e.get("flag") or 1)
+                    except Exception:
+                        continue
+
     report = {
         "parsedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
         "savePath": str(save_path),
@@ -757,6 +769,7 @@ def parse_jsav_and_sync(
         "weapons": _extract_weapons(jsav, cp, w_pics),
         "vehicles": _extract_vehicles(jsav, cp, v_pics),
         "wardrobe": _extract_wardrobe(jsav, c2),
+        "compendiumHashes": compendium_hashes,
         "mappedItems": matched_details,
     }
     report_path = DATA_DIR / "save_report.json"

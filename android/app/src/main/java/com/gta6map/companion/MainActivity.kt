@@ -1,6 +1,7 @@
 package com.gta6map.companion
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -10,9 +11,11 @@ import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -26,6 +29,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var lastBackPressedAt: Long = 0L
+    private var appLoaded: Boolean = false
 
     private val filePickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -55,7 +60,34 @@ class MainActivity : AppCompatActivity() {
                 builtInZoomControls = false
                 displayZoomControls = false
             }
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val u = request?.url?.toString() ?: return false
+                    if (u.startsWith("http://127.0.0.1") || u.startsWith("http://localhost")) {
+                        return false
+                    }
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+                    } catch (_: Exception) {}
+                    return true
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (url != null && url.startsWith("http://127.0.0.1")) {
+                        // 清空开屏页历史记录，彻底避免边缘返回手势退回开屏转圈页
+                        if (!appLoaded) {
+                            appLoaded = true
+                            view?.clearHistory()
+                        }
+                    }
+                }
+            }
+            setDownloadListener { url, _, _, _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {}
+            }
             addJavascriptInterface(object {
                 @JavascriptInterface
                 fun toggleOrientation() {
@@ -84,13 +116,15 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(webView)
 
+        // 单次边缘左滑/右滑不动作，2 秒内连续滑动 2 次退出应用
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressedAt <= 2000L) {
+                    finish()
                 } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                    lastBackPressedAt = now
+                    Toast.makeText(this@MainActivity, "再滑一次退出 GTA VI 互动地图", Toast.LENGTH_SHORT).show()
                 }
             }
         })

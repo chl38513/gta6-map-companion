@@ -248,6 +248,7 @@
   .dp-head {
     padding: 13px 15px 10px; border-bottom: 1px solid rgba(255,255,255,0.08);
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex-shrink: 0;
   }
   .dp-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .dp-title { font-size: 16px; font-weight: 700; color: #fff; }
@@ -261,7 +262,7 @@
   .dp-close { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
   .dp-close:hover { color: #fff; }
 
-  .dp-body { padding: 12px 15px; max-height: 290px; overflow-y: auto; }
+  .dp-body { padding: 12px 15px; max-height: 290px; overflow-y: auto; flex: 1; min-height: 0; }
   .dp-body::-webkit-scrollbar { width: 5px; }
   .dp-body::-webkit-scrollbar-thumb { background: #3b404e; border-radius: 3px; }
   .dp-meta { font-size: 12px; color: var(--gold); margin-bottom: 6px; }
@@ -273,7 +274,8 @@
 
   .dp-foot {
     padding: 10px 15px 13px; border-top: 1px solid rgba(255,255,255,0.08);
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex-shrink: 0;
   }
   .dp-coord { font-size: 11px; color: var(--muted); }
   .dp-done-btn {
@@ -311,9 +313,11 @@
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     flex-shrink: 0;
   }
-  .sm-title { font-size: 16px; font-weight: 700; color: #fff; }
+  .sm-head > div:first-child { min-width: 0; flex: 1; }
+  .sm-title { font-size: 16px; font-weight: 700; color: #fff; word-break: break-word; }
   .sm-sub { font-size: 12px; color: var(--gold); margin-top: 3px; }
-  .sm-head-right { display: flex; align-items: center; gap: 8px; }
+  .sm-head-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .sm-head-right .dp-mini-btn { white-space: nowrap; flex-shrink: 0; }
   .sm-tabs {
     display: flex; gap: 4px; padding: 8px 18px 0; flex-shrink: 0;
     border-bottom: 1px solid var(--border); background: #16181d;
@@ -480,9 +484,11 @@
 
   /* 移动端 / Android App 竖屏与横屏自适应布局 */
   @media (max-width: 768px), (max-height: 520px) {
-    #sidebar { width: 84vw; max-width: 320px; }
+    #sidebar { width: 72vw; max-width: 264px; }
     #sidebar.collapsed { transform: translateX(-100%); }
     #collapseBtn { top: 88px; right: -44px; width: 44px; height: 38px; font-size: 12px; }
+    .brand { padding: 12px 12px 9px; }
+    .panel-sec { padding: 8px 12px; }
     body.sidebar-open #bottomBarWrap { left: 50%; }
     #bottomBarWrap {
       bottom: max(10px, env(safe-area-inset-bottom));
@@ -501,9 +507,13 @@
     .zoom-btn { width: 38px; height: 38px; font-size: 18px; }
     .zoom-btn.sub { font-size: 11px; }
     #detailPopup {
-      right: 3vw; left: 3vw; top: auto; bottom: 70px;
-      width: auto; max-height: 48vh;
+      left: 12px; right: 12px; top: auto; bottom: 70px;
+      transform: none;
+      width: auto; max-width: none; max-height: 52vh;
     }
+    #detailPopup .dp-body { max-height: none; }
+    #detailPopup .dp-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #detailPopup .dp-coord { font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sm-card { width: 96vw; height: 92vh; border-radius: 12px; }
     .sm-head { padding: 10px 14px; }
     .sm-tabs { padding: 0 10px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -514,14 +524,20 @@
     #hud { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); bottom: auto; height: auto; font-size: 10px; padding: 3px 7px; }
   }
 
-  /* 手机 / App 横屏专属优化：充分利用横向宽屏，不遮挡地图视野 */
+  /* 手机 / App 横屏专属优化：缩小左侧栏比例并允许整体滚动，不压缩分类列表空间 */
   @media (max-height: 520px) and (orientation: landscape) {
-    #sidebar { width: 276px; max-width: 44vw; }
-    #collapseBtn { top: 44px; height: 32px; }
-    .brand { padding: 8px 10px 6px; }
-    .brand-logo { font-size: 14px; margin-bottom: 4px; }
-    .trophy-strip { margin-top: 5px; padding: 4px 8px; font-size: 11px; }
-    .panel-sec { padding: 7px 10px; }
+    #sidebar {
+      width: 232px; max-width: 34vw;
+      overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+    #sidebar .brand, #sidebar .panel-sec { flex-shrink: 0; }
+    #sidebar #catalogScroll { overflow-y: visible; flex: none; padding: 8px 10px 14px; }
+    #collapseBtn { top: 38px; height: 30px; }
+    .brand { padding: 7px 10px 6px; }
+    .brand-logo { font-size: 13px; margin-bottom: 3px; }
+    .trophy-strip { margin-top: 4px; padding: 4px 7px; font-size: 10.5px; }
+    .panel-sec { padding: 6px 10px; }
+    .cat-grid { grid-template-columns: 1fr; gap: 4px; }
     #bottomBarWrap {
       bottom: max(8px, env(safe-area-inset-bottom));
       width: auto; max-width: 82vw;
@@ -535,7 +551,8 @@
     .zoom-btn.sub { font-size: 10px; }
     #detailPopup {
       top: 10px; right: max(10px, env(safe-area-inset-right)); bottom: 56px; left: auto;
-      width: 310px; max-width: 44vw; max-height: none;
+      transform: none;
+      width: 320px; max-width: 46vw; max-height: none;
     }
     .sm-card { width: 96vw; height: 94vh; }
     .sm-head { padding: 8px 14px; }
@@ -544,6 +561,149 @@
     .sm-tab { padding: 7px 10px; font-size: 12px; }
     .sm-grid { grid-template-columns: 1fr 1fr; }
     .sm-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .cp-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  /* 独立全量图鉴弹窗（载具 / 武器 / 动物） */
+  #compendiumModal {
+    position: absolute; inset: 0; z-index: 36;
+    background: rgba(8, 10, 14, 0.78); backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center;
+  }
+  .cp-card-wrap {
+    width: 980px; max-width: 96vw; height: 88vh;
+    background: #191b21; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.72);
+  }
+  .cp-toolbar {
+    padding: 10px 16px; border-bottom: 1px solid var(--border);
+    background: #1c1f27; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    flex-shrink: 0;
+  }
+  .cp-select {
+    background: #14161c; color: #eceef2; border: 1px solid #323640;
+    border-radius: 6px; padding: 5px 8px; font-size: 12px; outline: none;
+  }
+  .cp-search {
+    flex: 1; min-width: 140px; background: #14161c; color: #eceef2;
+    border: 1px solid #323640; border-radius: 6px; padding: 5px 10px; font-size: 12px; outline: none;
+  }
+  .cp-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 10px;
+  }
+  .cp-item {
+    background: #21242d; border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 9px; overflow: hidden; display: flex; flex-direction: column;
+    transition: border-color 0.12s, transform 0.12s;
+  }
+  .cp-item.done { border-color: rgba(106, 211, 145, 0.42); }
+  .cp-item.locked .cp-img-box img { filter: grayscale(0.9) brightness(0.48); }
+  .cp-item.locked .cp-animal-ico { filter: grayscale(0.85) opacity(0.45); }
+  .cp-img-box {
+    height: 106px; background: radial-gradient(circle at 50% 50%, #2a2e3a 0%, #171920 100%);
+    display: flex; align-items: center; justify-content: center; position: relative;
+    overflow: hidden; padding: 6px;
+  }
+  .cp-img-box img { max-width: 94%; max-height: 94%; object-fit: contain; }
+  .cp-animal-ico {
+    width: 60px; height: 60px; border-radius: 50%;
+    background: rgba(240,192,90,0.1); border: 1px solid rgba(240,192,90,0.28);
+    display: flex; align-items: center; justify-content: center; font-size: 32px;
+  }
+  .cp-badge {
+    position: absolute; top: 6px; right: 6px; font-size: 10px; font-weight: 600;
+    padding: 2px 6px; border-radius: 4px; background: rgba(16,18,24,0.85); color: #9aa0ae;
+  }
+  .cp-badge.done { background: rgba(34, 92, 58, 0.9); color: #7ef2a6; }
+  .cp-badge.studied { background: rgba(128, 92, 20, 0.92); color: #ffe08a; }
+  .cp-info { padding: 8px 10px 9px; }
+  .cp-name { font-size: 12.5px; font-weight: 600; color: #eef1f7; line-height: 1.35; word-break: break-word; }
+  .cp-meta { font-size: 11px; color: #8e96a6; margin-top: 3px; }
+
+  /* 手机竖屏专属：顶部悬浮搜索栏 + 底部 4 格均分导航栏（默认隐藏，仅竖屏显示） */
+  #mobileTopBar, #mobileNavBar, #mobileMoreMenu, #sidebarBackdrop, #mobileSidebarClose { display: none; }
+  @media (max-width: 768px), (max-height: 520px) {
+    #sidebarBackdrop {
+      position: absolute; inset: 0; z-index: 19;
+      background: rgba(0, 0, 0, 0.42);
+    }
+    body.sidebar-open #sidebarBackdrop { display: block; }
+    #mobileSidebarClose {
+      display: inline-flex; align-items: center; justify-content: center;
+      position: absolute; top: 8px; right: 8px; z-index: 2;
+      background: rgba(255,255,255,0.08); color: #e2e6ef;
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 6px;
+      padding: 3px 8px; font-size: 12px; cursor: pointer;
+    }
+    .brand { position: relative; }
+  }
+  @media (max-width: 768px) and (orientation: portrait) {
+    #bottomBarWrap { display: none !important; }
+    #collapseBtn { display: none !important; }
+    #hud { top: calc(max(10px, env(safe-area-inset-top)) + 50px); right: 10px; }
+    #mobileTopBar {
+      position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+      z-index: 18; display: flex; align-items: center; gap: 8px;
+      background: rgba(22, 24, 30, 0.94); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; padding: 6px 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+    }
+    .mtb-cat-btn {
+      background: rgba(240,192,90,0.14); color: var(--gold);
+      border: 1px solid rgba(240,192,90,0.35); border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;
+    }
+    .mtb-search {
+      flex: 1; display: flex; align-items: center; gap: 6px;
+      background: #14161c; border: 1px solid #303440; border-radius: 8px; padding: 5px 8px;
+    }
+    .mtb-search input {
+      flex: 1; min-width: 0; background: none; border: none; outline: none;
+      color: #fff; font-size: 13px;
+    }
+    #mobileSearchClear {
+      display: none; background: none; border: none; color: #9aa0ae; font-size: 13px; padding: 0 2px;
+    }
+    #mobileSearchPopup {
+      position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+      left: 10px; right: 10px; max-height: 52vh; z-index: 24;
+      background: rgba(24, 26, 32, 0.98); border: 1px solid rgba(240,192,90,0.3);
+      border-radius: 10px; display: none; flex-direction: column; overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+    }
+    #mobileNavBar {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 18;
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      background: rgba(20, 22, 28, 0.97); border-top: 1px solid rgba(255,255,255,0.1);
+      padding: 5px 4px max(6px, env(safe-area-inset-bottom));
+      box-shadow: 0 -4px 18px rgba(0,0,0,0.45);
+    }
+    .mnav-btn {
+      background: none; border: none; color: #cfd5e3; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; padding: 4px 2px; border-radius: 8px;
+    }
+    .mnav-btn:active { background: rgba(255,255,255,0.08); }
+    .mnav-ico { font-size: 17px; line-height: 1.1; }
+    .mnav-txt { font-size: 11px; font-weight: 600; white-space: nowrap; }
+    #mobileMoreMenu {
+      position: absolute; right: 10px; bottom: calc(58px + env(safe-area-inset-bottom));
+      z-index: 26; width: 176px;
+      background: rgba(25, 27, 34, 0.98); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 6px; flex-direction: column; gap: 4px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.65);
+    }
+    .mmore-item {
+      background: none; border: none; color: #e2e6ef; text-align: left;
+      padding: 9px 10px; border-radius: 7px; font-size: 13px; cursor: pointer;
+    }
+    .mmore-item:active { background: rgba(255,255,255,0.09); }
+    .zoom-controls { bottom: calc(74px + env(safe-area-inset-bottom)); right: 10px; }
+    #detailPopup { bottom: calc(66px + env(safe-area-inset-bottom)); }
+    .cp-card-wrap { width: 96vw; height: 92vh; }
+    .cp-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .cp-img-box { height: 86px; }
   }
 </style>
 </head>
@@ -555,9 +715,11 @@
   </div>
 
   <!-- 左侧原版布局侧边栏 -->
+  <div id="sidebarBackdrop" title="点击收起分类栏"></div>
   <aside id="sidebar">
     <button id="collapseBtn" title="收起/展开侧边栏">« 收起</button>
     <div class="brand">
+      <button id="mobileSidebarClose" title="收起分类栏">✕ 收起</button>
       <div class="brand-logo">GTA VI 全收集互动地图</div>
       <div class="overall-prog">
         <div class="brand-sub">
@@ -570,6 +732,10 @@
       </div>
       <div class="trophy-strip" id="trophyStrip" title="点击查看全部成就 / 奖杯与存档档案">
         <span id="trophyStripContent" style="display:flex;align-items:center;justify-content:space-between;width:100%;">🏆 加载中...</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:11px;color:#8e96a6;">
+        <span id="appVerLabel">版本 v1.2.0</span>
+        <button class="text-link" id="checkUpdateBtn" style="font-size:11px;">⬆ 检查更新</button>
       </div>
     </div>
 
@@ -591,6 +757,10 @@
         <button class="bulk-btn" id="selectAllBtn">☑ 选中全部标点</button>
         <button class="bulk-btn" id="clearAllBtn">☐ 清除选中标点</button>
       </div>
+      <div class="bulk-row" style="margin-top:6px;">
+        <button class="bulk-btn" id="toggleAreasBtn" style="color:var(--gold);border-color:rgba(240,192,90,0.4);">🏷 区域地名：开</button>
+        <button class="bulk-btn" id="syncBtn">↻ 同步最新</button>
+      </div>
     </div>
 
     <div id="catalogScroll"></div>
@@ -611,9 +781,7 @@
     <div class="bottom-bar">
       <button class="bar-btn" id="saveModalBtn">🎮 存档档案</button>
       <div class="bar-divider"></div>
-      <button class="bar-btn active" id="toggleAreasBtn">🏷 区域地名</button>
-      <div class="bar-divider"></div>
-      <button class="bar-btn" id="syncBtn">↻ 同步最新</button>
+      <button class="bar-btn" id="compendiumBtn">📖 图鉴</button>
       <div class="bar-divider" id="lanModalDiv"></div>
       <button class="bar-btn" id="lanModalBtn" title="手机扫码当副屏看地图">📱 手机副屏</button>
       <button class="bar-btn" id="peerSyncBtn" style="display:none;" title="与同一 Wi-Fi 下的电脑端双向同步打卡进度与存档">🔗 同步电脑</button>
@@ -643,7 +811,6 @@
       </div>
       <div class="dp-actions-top">
         <button class="dp-mini-btn" id="dpLocateBtn">⌖ 定位</button>
-        <a class="dp-mini-btn" id="dpWebLink" target="_blank" rel="noopener">🔗 原页</a>
         <button class="dp-close" id="dpClose">✕</button>
       </div>
     </div>
@@ -680,6 +847,61 @@
         <button class="sm-tab" data-tab="wardrobe">服装</button>
       </div>
       <div class="sm-body" id="smBody"></div>
+    </div>
+  </div>
+
+  <!-- 手机竖屏专属：顶部悬浮搜索栏 + 底部 4 格均分导航栏 -->
+  <div id="mobileTopBar">
+    <button class="mtb-cat-btn" id="mobileCatBtn">☰ 分类</button>
+    <div class="mtb-search">
+      <span style="color:#9aa0ae;font-size:13px;">🔍</span>
+      <input id="mobileSearchInput" type="text" placeholder="搜索点位（如 瓦尔顿 / 壁画）" autocomplete="off" />
+      <button id="mobileSearchClear" title="清空">✕</button>
+    </div>
+  </div>
+  <div id="mobileSearchPopup">
+    <div class="sp-head">
+      <span id="mspCount">找到 0 个点位</span>
+      <div style="display:flex;gap:10px;">
+        <button class="text-link" id="mspShowAllBtn">标出全部</button>
+        <button class="text-link muted" id="mspCloseBtn">关闭</button>
+      </div>
+    </div>
+    <div id="mspList" style="overflow-y:auto;"></div>
+  </div>
+  <div id="mobileNavBar">
+    <button class="mnav-btn" id="mnavSave"><span class="mnav-ico">🎮</span><span class="mnav-txt">档案</span></button>
+    <button class="mnav-btn" id="mnavComp"><span class="mnav-ico">📖</span><span class="mnav-txt">图鉴</span></button>
+    <button class="mnav-btn" id="mnavSync"><span class="mnav-ico" id="mnavSyncIco">🔗</span><span class="mnav-txt" id="mnavSyncTxt">同步</span></button>
+    <button class="mnav-btn" id="mnavMore"><span class="mnav-ico">⋯</span><span class="mnav-txt">更多</span></button>
+  </div>
+  <div id="mobileMoreMenu">
+    <button class="mmore-item" id="mmoreAreas">🏷 区域地名：开</button>
+    <button class="mmore-item" id="mmoreSyncMap">↻ 同步最新地图数据</button>
+    <button class="mmore-item" id="mmoreUpdate">⬆ 检查软件更新</button>
+  </div>
+
+  <!-- 独立全量图鉴弹窗（载具 / 武器 / 动物） -->
+  <div id="compendiumModal">
+    <div class="cp-card-wrap">
+      <div class="sm-head">
+        <div>
+          <div class="sm-title" id="cpTitle">📖 GTA VI 全量图鉴</div>
+          <div class="sm-sub" id="cpSub">加载中...</div>
+        </div>
+        <button class="dp-close" id="cpClose">✕</button>
+      </div>
+      <div class="sm-tabs" id="cpTabs">
+        <button class="sm-tab active" data-ctab="vehicles" id="cpTabVeh">🚗 载具图鉴</button>
+        <button class="sm-tab" data-ctab="weapons" id="cpTabWpn">🔫 武器图鉴</button>
+        <button class="sm-tab" data-ctab="animals" id="cpTabAni">🐊 动物图鉴</button>
+      </div>
+      <div class="cp-toolbar">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" id="cpStatePills"></div>
+        <select class="cp-select" id="cpCatSelect"><option value="all">全部分类</option></select>
+        <input class="cp-search" id="cpSearchInput" type="text" placeholder="搜索名称 / 分类..." autocomplete="off" />
+      </div>
+      <div class="sm-body" id="cpBody"></div>
     </div>
   </div>
 
@@ -722,11 +944,26 @@
       <div id="peerDiscoverList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;"></div>
       <div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:10px;">
         <button class="sm-btn-xbox" id="peerSyncNowBtn">🔄 立即双向同步打卡进度</button>
-        <button class="sm-btn-ps5" id="peerPullSaveBtn">⬇️ 一键从电脑拉取最新存档 (.zip)</button>
+        <div style="display:flex;gap:6px;">
+          <button class="sm-btn-ps5" id="peerPullSaveBtn" style="flex:1;">⬇️ 拉取最新存档</button>
+          <button class="dp-mini-btn" id="peerListSavesBtn" style="padding:7px 10px;color:var(--gold);border-color:rgba(240,192,90,0.4);">📋 选择存档</button>
+        </div>
+        <div id="peerSaveList" style="display:none;max-height:175px;overflow-y:auto;flex-direction:column;gap:6px;padding-top:2px;"></div>
       </div>
       <div class="lan-tip" style="margin-top:10px;">
         连上同一 Wi-Fi 下的电脑后，手机与电脑的勾选/取消打卡会每 3 秒自动双向同步；离开 Wi-Fi 自动切回纯离线模式，不影响使用。
       </div>
+    </div>
+  </div>
+
+  <!-- 检查更新弹窗 -->
+  <div id="updateModal" style="position:absolute;inset:0;z-index:39;background:rgba(8,10,14,0.72);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;">
+    <div class="lan-card" style="width:420px;max-width:94vw;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-size:15px;font-weight:700;color:var(--gold);" id="updTitle">⬆ 检查软件更新</span>
+        <button class="dp-close" id="updClose">✕</button>
+      </div>
+      <div id="updBody" style="font-size:13px;color:#cfd5e3;line-height:1.6;">正在连接 GitHub 查询最新版本...</div>
     </div>
   </div>
 
@@ -788,6 +1025,12 @@
     if (btn && isAndroid) {
       btn.style.display = "inline-flex";
       btn.textContent = peerConnected ? "🟢 电脑已连" : "🔗 同步电脑";
+    }
+    const mIco = document.getElementById("mnavSyncIco");
+    const mTxt = document.getElementById("mnavSyncTxt");
+    if (mIco && mTxt && isAndroid) {
+      mIco.textContent = peerConnected ? "🟢" : "🔗";
+      mTxt.textContent = peerConnected ? "电脑已连" : "同步电脑";
     }
     if (tag) {
       if (peerConnected) {
@@ -1521,8 +1764,6 @@
     document.getElementById("dpLoc").textContent = `位置参考：${lm.nearText}`;
     document.getElementById("dpDesc").textContent = cleanHtml(lm.desc) || "（页面暂无补充说明）";
     document.getElementById("dpCoord").textContent = `ID: ${lm.id} | x=${lm.x.toFixed(4)}, y=${lm.y.toFixed(4)}`;
-    document.getElementById("dpWebLink").href =
-      `https://www.gamersky.com/tools/map/gta6/?mapId=${mapData.mapId}&name=${encodeURIComponent(lm.name)}`;
     document.getElementById("dpLocateBtn").onclick = () => {
       targetCam = { x: lm.wx, y: lm.wy, zoom: Math.max(camZoom, 0.55) };
     };
@@ -1639,11 +1880,24 @@
     needsRender = true;
   }, { passive: false });
 
-  // ============ 移动端单指拖拽 + 双指捏合缩放 ============
+  // ============ 移动端单指拖拽 + 双指捏合缩放 + 双击放大 ============
   let touchMode = null; // "pan" | "pinch"
   let touchMoved = false;
   let tLastX = 0, tLastY = 0;
   let pinchDist0 = 0, pinchZoom0 = 0, pinchMidW = [0, 0];
+  let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+
+  function zoomInAtScreenPoint(sx, sy) {
+    const [wx, wy] = screenToWorld(sx, sy);
+    const nextZoom = Math.min(8.0, camZoom * 1.85);
+    targetCam = { x: wx, y: wy, zoom: nextZoom };
+    needsRender = true;
+  }
+
+  uiCanvas.addEventListener("dblclick", e => {
+    const rect = uiCanvas.getBoundingClientRect();
+    zoomInAtScreenPoint(e.clientX - rect.left, e.clientY - rect.top);
+  });
 
   uiCanvas.addEventListener("touchstart", e => {
     if (e.touches.length === 1) {
@@ -1698,8 +1952,16 @@
     if (touchMode === "pan" && !touchMoved && e.changedTouches.length === 1) {
       const t = e.changedTouches[0];
       const rect = uiCanvas.getBoundingClientRect();
-      const hit = pickMarker(t.clientX - rect.left, t.clientY - rect.top, 24);
-      if (hit) openDetail(hit, false);
+      const sx = t.clientX - rect.left, sy = t.clientY - rect.top;
+      const now = Date.now();
+      if (now - lastTapTime <= 320 && Math.hypot(sx - lastTapX, sy - lastTapY) <= 30) {
+        lastTapTime = 0;
+        zoomInAtScreenPoint(sx, sy);
+      } else {
+        lastTapTime = now; lastTapX = sx; lastTapY = sy;
+        const hit = pickMarker(sx, sy, 24);
+        if (hit) openDetail(hit, false);
+      }
     }
     if (e.touches.length === 0) {
       touchMode = null;
@@ -1712,11 +1974,20 @@
   }, { passive: false });
 
   // ============ 按钮事件 ============
+  function closeSidebarIfOpen() {
+    if (!sidebar.classList.contains("collapsed")) {
+      sidebar.classList.add("collapsed");
+      document.body.classList.remove("sidebar-open");
+      collapseBtn.textContent = "展开 »";
+    }
+  }
   collapseBtn.onclick = () => {
     const isCollapsed = sidebar.classList.toggle("collapsed");
     document.body.classList.toggle("sidebar-open", !isCollapsed);
     collapseBtn.textContent = isCollapsed ? "展开 »" : "« 收起";
   };
+  document.getElementById("sidebarBackdrop").onclick = closeSidebarIfOpen;
+  document.getElementById("mobileSidebarClose").onclick = closeSidebarIfOpen;
   document.getElementById("toggleNamesBtn").onclick = (e) => {
     showMarkerNames = !showMarkerNames;
     e.currentTarget.textContent = `显示标点名称：${showMarkerNames ? "开" : "关"}`;
@@ -1767,7 +2038,10 @@
   document.getElementById("resetBtn").onclick = resetFullView;
   document.getElementById("toggleAreasBtn").onclick = (e) => {
     showAreas = !showAreas;
-    e.currentTarget.classList.toggle("active", showAreas);
+    const b = e.currentTarget;
+    b.textContent = `🏷 区域地名：${showAreas ? "开" : "关"}`;
+    b.style.color = showAreas ? "var(--gold)" : "";
+    b.style.borderColor = showAreas ? "rgba(240,192,90,0.4)" : "";
     needsRender = true;
   };
   const saveModal = document.getElementById("saveModal");
@@ -1884,15 +2158,31 @@
           <div class="sm-row-top"><span class="sm-row-name">${f.label}</span><span class="sm-row-val">${fmtMoney(f.total)} / ${fmtMoney(f.target)}</span></div>
           <div class="sm-row-sub">露西亚 ${fmtMoney(f.lucia)} &nbsp;|&nbsp; 杰森 ${fmtMoney(f.jason)}</div>
         </div>`).join("");
-      const skillHtml = (p.skills || []).map(s => `
+      const renderSkillList = (whoKey) => (p.skills || []).map(s => `
         <div class="sm-row sm-media-row">
           <div class="sm-svg-ico">${svgIcon(skillIconKey(s.id), 17)}</div>
           <div class="sm-flex1">
-            <div class="sm-row-top"><span class="sm-row-name">${s.label}</span><span class="sm-row-val">${s.total}</span></div>
-            <div class="sm-row-sub">露西亚 ${s.lucia} &nbsp;|&nbsp; 杰森 ${s.jason}</div>
+            <div class="sm-row-top" style="margin:0;"><span class="sm-row-name">${s.label}</span><span class="sm-row-val">${s[whoKey] ?? 0}</span></div>
           </div>
         </div>`).join("");
-      smBody.innerHTML = `${charsHtml}${kpis}<div class="sm-sec-title">金钱收入统计</div><div class="sm-grid">${earnHtml}</div><div class="sm-sec-title">黑市销赃进度</div><div class="sm-grid">${fenceHtml}</div><div class="sm-sec-title">角色属性与训练</div><div class="sm-grid">${skillHtml}</div>`;
+      const splitSkillsHtml = `
+        <div class="sm-grid" style="align-items:start;">
+          <div>
+            <div class="sm-char-banner" style="margin-bottom:8px;padding:7px 10px;">
+              <img class="sm-avatar" style="width:30px;height:30px;" src="/api/sg-art/lucia-avatar-256.webp" alt="露西亚" />
+              <div class="sm-row-name">露西亚 (Lucia) 属性与训练</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">${renderSkillList("lucia")}</div>
+          </div>
+          <div>
+            <div class="sm-char-banner" style="margin-bottom:8px;padding:7px 10px;">
+              <img class="sm-avatar" style="width:30px;height:30px;" src="/api/sg-art/jason-avatar-256.webp" alt="杰森" />
+              <div class="sm-row-name">杰森 (Jason) 属性与训练</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">${renderSkillList("jason")}</div>
+          </div>
+        </div>`;
+      smBody.innerHTML = `${charsHtml}${kpis}<div class="sm-sec-title">金钱收入统计</div><div class="sm-grid">${earnHtml}</div><div class="sm-sec-title">黑市销赃进度</div><div class="sm-grid">${fenceHtml}</div><div class="sm-sec-title">角色属性与训练（双主角分开展示）</div>${splitSkillsHtml}`;
       return;
     }
 
@@ -2058,10 +2348,20 @@
           </div>
           <div class="sm-action-card ps5">
             <div class="sm-row-top" style="margin:0;">
-              <span class="sm-row-name" style="color:#7ab8ff;">🎮 PS5 存档提取与解析</span>
+              <span class="sm-row-name" style="color:#7ab8ff;">🎮 PS5 内置提取与解密（无需装 Save Garage）</span>
+              <span class="sm-tag" id="ps5AuthBadge">检测中...</span>
             </div>
-            <div class="sm-row-sub" style="margin:0;">PS5 提取与云端解密依赖 GarlicSaves 登录及局域网数据迁移通道，可一键拉起 Save Garage 完成提取，完成后点下方「刷新列表」自动扫描解析（或直接拖入已解密的 PS5 存档）。</div>
-            <button class="sm-btn-ps5" id="btnPs5LaunchSg">🚀 启动 Save Garage 提取 PS5 存档</button>
+            <div class="sm-row-sub" style="margin:0;">① 登录 GarlicSaves 账号 → ② 局域网配对 PS5 → ③ 拉取并云端解密自动同步。</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+              <button class="dp-mini-btn" id="btnPs5Signin" style="color:#8ec0ff;border-color:rgba(122,184,255,0.4);">① 登录 GarlicSaves</button>
+              <button class="dp-mini-btn" id="btnPs5Discover">🔍 搜索 PS5</button>
+              <button class="dp-mini-btn" id="btnPs5Pair">② 配对 PS5</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:4px;">
+              <input id="ps5IpInput" type="text" placeholder="PS5 局域网 IP（如 192.168.1.50）" style="flex:1;min-width:0;background:#14161c;border:1px solid #323640;border-radius:6px;padding:5px 8px;color:#eceef2;font-size:12px;outline:none;" />
+            </div>
+            <button class="sm-btn-ps5" id="btnPs5Download" style="margin-top:4px;">③ 从 PS5 拉取并解密最新存档</button>
+            <div id="ps5CodeBox" style="display:none;margin-top:6px;padding:8px 10px;background:#14161c;border:1px solid rgba(240,192,90,0.45);border-radius:7px;font-size:12px;"></div>
           </div>
         </div>`;
 
@@ -2088,6 +2388,7 @@
           <button class="text-link" id="btnExportBundleZip" title="打包当前最新存档 + Xbox 密钥 + 手动打卡进度为一个 .zip，方便直接传到手机或另一台电脑">📦 导出迁移包 (.zip)</button>
           <button class="text-link" id="btnReimportLatest" title="自动查找并重新解析最新的一份本地存档">↻ 重新导入最新存档</button>
           ${isAndroid ? "" : `<button class="text-link" id="btnOpenSavesDir" title="在资源管理器中打开 saves 存档目录">📂 打开本地目录</button>`}
+          <button class="text-link muted" id="btnClearSaves" title="清空已拉取/导入的本地存档文件（保留 Xbox 密钥 keys.json）">🗑 清空存档</button>
           <button class="text-link" id="btnRefreshSaves">⟳ 刷新列表</button>
         </div>
       </div>
@@ -2157,12 +2458,69 @@
         }
       };
     }
-    const btnPs5 = document.getElementById("btnPs5LaunchSg");
-    if (btnPs5) {
-      btnPs5.onclick = async () => {
-        const r = await fetch("/api/extract/ps5/launch", { method: "POST" });
+    const btnPs5Signin = document.getElementById("btnPs5Signin");
+    const btnPs5Discover = document.getElementById("btnPs5Discover");
+    const btnPs5Pair = document.getElementById("btnPs5Pair");
+    const btnPs5Download = document.getElementById("btnPs5Download");
+    const ps5IpInput = document.getElementById("ps5IpInput");
+    let discoveredPs5Meta = {};
+
+    if (btnPs5Signin) {
+      btnPs5Signin.onclick = async () => {
+        const r = await fetch("/api/ps5/signin", { method: "POST" });
         const res = await r.json();
-        alert(res.message || res.error || "操作完成");
+        if (!res.ok) alert(res.error || res.message);
+        pollPs5Status();
+      };
+    }
+    if (btnPs5Discover) {
+      btnPs5Discover.onclick = async (e) => {
+        const b = e.currentTarget;
+        b.textContent = "搜索中..."; b.disabled = true;
+        try {
+          const r = await fetch("/api/ps5/discover");
+          const data = await r.json();
+          const list = data.consoles || [];
+          if (!list.length) {
+            alert("未自动搜到 PS5，请确认 PS5 已开机并处于同一局域网，或手动输入 PS5 IP。");
+          } else {
+            const c = list[0];
+            discoveredPs5Meta = c;
+            if (ps5IpInput) ps5IpInput.value = c.host || "";
+            alert(`已发现 PS5：${c.name || "PS5"} (${c.host})，可直接点击「② 配对 PS5」。`);
+          }
+        } catch (err) {
+          alert("搜索 PS5 失败：" + err.message);
+        } finally {
+          b.textContent = "🔍 搜索 PS5"; b.disabled = false;
+        }
+      };
+    }
+    if (btnPs5Pair) {
+      btnPs5Pair.onclick = async () => {
+        const ip = (ps5IpInput ? ps5IpInput.value : "").trim();
+        if (!ip) { alert("请先输入 PS5 局域网 IP 或点击「🔍 搜索 PS5」"); return; }
+        const r = await fetch("/api/ps5/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ps5Ip: ip,
+            hostId: discoveredPs5Meta.host === ip ? (discoveredPs5Meta.hostId || "") : "",
+            firmware: discoveredPs5Meta.host === ip ? (discoveredPs5Meta.firmware || "") : "",
+            name: discoveredPs5Meta.host === ip ? (discoveredPs5Meta.name || "PS5") : "PS5",
+          }),
+        });
+        const res = await r.json();
+        if (!res.ok) alert(res.error || res.message);
+        pollPs5Status();
+      };
+    }
+    if (btnPs5Download) {
+      btnPs5Download.onclick = async () => {
+        const r = await fetch("/api/ps5/download", { method: "POST" });
+        const res = await r.json();
+        if (!res.ok) alert(res.error || res.message);
+        pollPs5Status();
       };
     }
     document.getElementById("btnExportBundleZip").onclick = () => {
@@ -2186,6 +2544,26 @@
         b.textContent = old; b.disabled = false;
       }
     };
+    document.getElementById("btnClearSaves").onclick = async () => {
+      if (!confirm("确定清空本地 saves 目录内所有已拉取/导入的存档文件吗？（不会删除 Xbox 密钥 keys.json 与手动打卡进度）")) return;
+      try {
+        const r = await fetch("/api/saves/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ all: true }),
+        });
+        const res = await r.json();
+        if (!res.ok) throw new Error(res.error || "清理失败");
+        saveReport = null;
+        categoryFloors = {};
+        renderCatalogSidebar();
+        loadDiscoveredSavesList();
+        needsRender = true;
+        alert(`已清理 ${res.removed || 0} 项本地存档文件。`);
+      } catch (err) {
+        alert("清理失败：" + err.message);
+      }
+    };
     document.getElementById("btnRefreshSaves").onclick = loadDiscoveredSavesList;
     const btnOpenDir = document.getElementById("btnOpenSavesDir");
     if (btnOpenDir) {
@@ -2206,6 +2584,61 @@
 
     loadDiscoveredSavesList();
     pollExtractStatus(true);
+    if (!isAndroid) pollPs5Status(true);
+  }
+
+  let ps5PollTimer = null;
+  async function pollPs5Status(silentIfIdle = false) {
+    if (ps5PollTimer) { clearTimeout(ps5PollTimer); ps5PollTimer = null; }
+    const badge = document.getElementById("ps5AuthBadge");
+    const codeBox = document.getElementById("ps5CodeBox");
+    const ipIn = document.getElementById("ps5IpInput");
+    const box = document.getElementById("extractStatusBox");
+    if (!badge) return;
+    try {
+      const r = await fetch("/api/ps5/status");
+      const st = await r.json();
+      const ps = st.ps5State || {};
+      if (ps.signedIn && ps.paired) {
+        badge.textContent = `✓ 已就绪 (${(ps.console && ps.console.host) || "PS5"})`;
+        badge.className = "sm-tag done";
+      } else if (ps.signedIn) {
+        badge.textContent = `已登录${ps.username ? " " + ps.username : ""} · 待配对`;
+        badge.className = "sm-tag partial";
+      } else {
+        badge.textContent = "未登录 GarlicSaves";
+        badge.className = "sm-tag";
+      }
+      if (ipIn && !ipIn.value && ps.console && ps.console.host) {
+        ipIn.value = ps.console.host;
+      }
+      if (codeBox) {
+        if (st.userCode && st.verifyUrl) {
+          codeBox.style.display = "block";
+          codeBox.innerHTML = `请在浏览器打开 <a class="text-link" href="${st.verifyUrl}" target="_blank" rel="noopener">${st.verifyUrl}</a> 输入授权码：<b style="color:var(--gold);font-size:15px;letter-spacing:1px;">${st.userCode}</b>`;
+        } else {
+          codeBox.style.display = "none";
+        }
+      }
+      if (!silentIfIdle || st.running || st.stage === "error") {
+        if (box) {
+          box.style.display = "block";
+          document.getElementById("exStatusTitle").textContent = `PS5 任务：${st.message || ""}`;
+          const exB = document.getElementById("exStatusBadge");
+          exB.textContent = st.running ? "进行中" : (st.stage === "done" ? "已完成" : (st.stage === "error" ? "失败" : st.stage));
+          exB.className = "sm-tag " + (st.stage === "done" ? "done" : (st.running ? "partial" : ""));
+          document.getElementById("exLogBox").textContent = (st.logs || []).join("\n") || st.error || "";
+        }
+      }
+      if (st.running) {
+        ps5PollTimer = setTimeout(() => pollPs5Status(false), 1500);
+      } else if (st.stage === "done" && st.action === "download") {
+        await Promise.all([loadProgress(), loadSaveReport()]);
+        renderCatalogSidebar();
+        loadDiscoveredSavesList();
+        needsRender = true;
+      }
+    } catch {}
   }
 
   async function loadDiscoveredSavesList() {
@@ -2247,12 +2680,29 @@
             <div style="display:flex;gap:6px;flex-shrink:0;">
               <button class="dp-mini-btn btn-slot-zip" style="font-size:11px;" title="导出此槽位 + 密钥 + 进度为 .zip">📦 .zip</button>
               <button class="dp-mini-btn btn-slot-parse" style="font-size:11px;">${isCur ? "✓ 当前使用" : "解析此槽位"}</button>
+              <button class="dp-mini-btn btn-slot-del" style="font-size:11px;color:#ff8a93;" title="删除此本地存档文件">🗑</button>
             </div>
           </div>
           <div class="sm-row-sub">${pctStr} · ${s.source}</div>
         `;
         div.querySelector(".btn-slot-zip").onclick = () => {
           window.location.href = `/api/saves/export-zip?path=${encodeURIComponent(s.path)}&bundle=1`;
+        };
+        div.querySelector(".btn-slot-del").onclick = async () => {
+          if (!confirm(`确定删除本地存档「${s.slot} · ${s.title}」吗？`)) return;
+          try {
+            const dr = await fetch("/api/saves/delete", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ path: s.path }),
+            });
+            const dres = await dr.json();
+            if (!dres.ok) throw new Error(dres.error || "删除失败");
+            if (isCur) { saveReport = null; categoryFloors = {}; renderCatalogSidebar(); }
+            loadDiscoveredSavesList();
+          } catch (err) {
+            alert("删除失败：" + err.message);
+          }
         };
         div.querySelector(".btn-slot-parse").onclick = async (e) => {
           const b = e.currentTarget;
@@ -2418,16 +2868,14 @@
     }
   };
   document.getElementById("peerSyncNowBtn").onclick = () => runPeerSync(false);
-  document.getElementById("peerPullSaveBtn").onclick = async (e) => {
-    const b = e.currentTarget;
-    const url = (peerUrlInput.value || peerConfig.peerUrl || "").trim();
-    if (!url) { alert("请先连接或输入电脑端地址"); return; }
-    b.textContent = "⬇️ 正在从电脑拉取并解析最新存档..."; b.disabled = true;
+  async function pullSaveFromPeer(url, savePath = "", triggerBtn = null) {
+    const oldText = triggerBtn ? triggerBtn.textContent : "";
+    if (triggerBtn) { triggerBtn.textContent = "⬇️ 拉取中..."; triggerBtn.disabled = true; }
     try {
       const r = await fetch("/api/peer/pull-save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ peerUrl: url }),
+        body: JSON.stringify({ peerUrl: url, savePath }),
       });
       const res = await r.json();
       if (!res.ok) throw new Error(res.error || "拉取失败");
@@ -2439,8 +2887,364 @@
     } catch (err) {
       alert("从电脑拉取存档失败：" + err.message);
     } finally {
-      b.textContent = "⬇️ 一键从电脑拉取最新存档 (.zip)"; b.disabled = false;
+      if (triggerBtn) { triggerBtn.textContent = oldText; triggerBtn.disabled = false; }
     }
+  }
+
+  document.getElementById("peerPullSaveBtn").onclick = (e) => {
+    const url = (peerUrlInput.value || peerConfig.peerUrl || "").trim();
+    if (!url) { alert("请先连接或输入电脑端地址"); return; }
+    pullSaveFromPeer(url, "", e.currentTarget);
+  };
+
+  document.getElementById("peerListSavesBtn").onclick = async (e) => {
+    const url = (peerUrlInput.value || peerConfig.peerUrl || "").trim();
+    if (!url) { alert("请先连接或输入电脑端地址"); return; }
+    const b = e.currentTarget;
+    const box = document.getElementById("peerSaveList");
+    b.textContent = "读取中..."; b.disabled = true;
+    box.style.display = "flex";
+    box.innerHTML = "<div class='sm-row-sub'>正在读取电脑端存档列表...</div>";
+    try {
+      const r = await fetch("/api/peer/list-saves", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ peerUrl: url }),
+      });
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || "读取失败");
+      const saves = data.saves || [];
+      if (!saves.length) {
+        box.innerHTML = "<div class='sm-row-sub'>电脑端 saves 目录中暂无存档。</div>";
+        return;
+      }
+      box.innerHTML = "";
+      for (const s of saves) {
+        const row = document.createElement("div");
+        row.className = "sm-row";
+        row.style.padding = "7px 9px";
+        const pct = s.storyPercent != null ? `主线 ${s.storyPercent}%` : "PS5";
+        row.innerHTML = `
+          <div class="sm-row-top" style="margin:0;gap:6px;">
+            <span class="sm-row-name" style="font-size:12px;">[${(s.platform || "xbox").toUpperCase()}] ${s.slot} · ${s.title}</span>
+            <button class="dp-mini-btn" style="font-size:11px;flex-shrink:0;color:var(--gold);">⬇️ 拉取</button>
+          </div>
+          <div class="sm-row-sub" style="margin-top:2px;">${pct}</div>
+        `;
+        row.querySelector("button").onclick = (ev) => pullSaveFromPeer(url, s.path, ev.currentTarget);
+        box.appendChild(row);
+      }
+    } catch (err) {
+      box.innerHTML = `<div class='sm-row-sub' style='color:#ff7b86;'>读取电脑存档失败：${err.message}</div>`;
+    } finally {
+      b.textContent = "📋 选择存档"; b.disabled = false;
+    }
+  };
+
+  // 检查 GitHub 最新版本弹窗
+  const updateModal = document.getElementById("updateModal");
+  document.getElementById("updClose").onclick = () => { updateModal.style.display = "none"; };
+  updateModal.onclick = (e) => { if (e.target === updateModal) updateModal.style.display = "none"; };
+
+  async function checkAppUpdate(openDialog = true) {
+    const btn = document.getElementById("checkUpdateBtn");
+    const body = document.getElementById("updBody");
+    const title = document.getElementById("updTitle");
+    if (openDialog) {
+      title.textContent = "⬆ 检查软件更新";
+      body.innerHTML = "<div style='color:#9aa0ae;'>正在连接 GitHub 查询最新 Release...</div>";
+      updateModal.style.display = "flex";
+    }
+    try {
+      const r = await fetch("/api/check-update", { cache: "no-store" });
+      const info = await r.json();
+      if (info.currentVersion) {
+        const vl = document.getElementById("appVerLabel");
+        if (vl) vl.textContent = `版本 ${info.currentVersion}`;
+      }
+      if (!info.ok) throw new Error(info.error || "无法连接 GitHub");
+      if (info.hasUpdate && btn) {
+        btn.textContent = `✨ 新版 ${info.latestVersion}`;
+        btn.style.color = "#f0c05a";
+      }
+      if (!openDialog) return;
+      const badge = info.hasUpdate
+        ? `<span class="sm-tag partial">发现新版本 ${info.latestVersion}</span>`
+        : `<span class="sm-tag done">已是最新版本</span>`;
+      const sizeStr = info.assetSizeMb ? ` (${info.assetSizeMb} MB)` : "";
+      const notesHtml = info.notes
+        ? `<div class="sm-logbox" style="max-height:180px;margin:10px 0;font-family:inherit;line-height:1.6;">${info.notes.replace(/</g, "&lt;")}</div>`
+        : "";
+      const tipHtml = info.hasUpdate
+        ? (info.isAndroid
+            ? "下载 APK 后直接点击覆盖安装，已缓存的地图、存档与进度均会保留。"
+            : "下载新版便携压缩包后解压覆盖程序文件，保留原 app/data 与 app/saves 即可继承全部进度。")
+        : "当前已是最新版本，无需下载更新。";
+      const dlBtns = (info.hasUpdate && info.downloadUrl)
+        ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+            <a class="sm-btn-xbox" href="${info.mirrorUrl}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">⚡ 国内镜像加速下载 ${info.assetName || ""}${sizeStr}</a>
+            <a class="sm-btn-ps5" href="${info.downloadUrl}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">⬇️ GitHub 原链下载</a>
+          </div>`
+        : "";
+      body.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <span>当前：<b>${info.currentVersion}</b> → 最新：<b>${info.latestVersion}</b></span>
+          ${badge}
+        </div>
+        ${notesHtml}
+        ${dlBtns}
+        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11px;color:#9aa0ae;">${tipHtml}</span>
+          <a class="text-link" href="${info.releaseUrl}" target="_blank" rel="noopener" style="flex-shrink:0;margin-left:8px;">📄 Release 页</a>
+        </div>`;
+    } catch (err) {
+      if (openDialog) {
+        body.innerHTML = `<div style="color:#ff7b86;margin-bottom:10px;">检查更新失败：${err.message}</div>
+          <a class="text-link" href="https://github.com/chl38513/gta6-map-companion/releases" target="_blank" rel="noopener">手动前往 GitHub Releases 查看</a>`;
+      }
+    }
+  }
+
+  document.getElementById("checkUpdateBtn").onclick = () => checkAppUpdate(true);
+
+  // ============ 独立全量图鉴弹窗（载具 / 武器 / 动物） ============
+  const compendiumModal = document.getElementById("compendiumModal");
+  let compendiumData = null;
+  let cpActiveTab = "vehicles";
+  let cpStateFilter = "all";
+  let cpCatFilter = "all";
+  let cpLimit = 120;
+
+  document.getElementById("cpClose").onclick = () => { compendiumModal.style.display = "none"; };
+  compendiumModal.onclick = (e) => { if (e.target === compendiumModal) compendiumModal.style.display = "none"; };
+  document.getElementById("compendiumBtn").onclick = () => openCompendiumModal("vehicles");
+
+  async function openCompendiumModal(tab = "vehicles") {
+    cpActiveTab = tab;
+    cpStateFilter = "all";
+    cpCatFilter = "all";
+    cpLimit = 120;
+    document.getElementById("cpSearchInput").value = "";
+    compendiumModal.style.display = "flex";
+    document.getElementById("cpBody").innerHTML = "<div style='color:#9aa0ae;padding:24px;text-align:center;'>正在加载全量图鉴...</div>";
+    try {
+      const r = await fetch("/api/compendium", { cache: "no-store" });
+      compendiumData = await r.json();
+      if (!compendiumData || !compendiumData.ok) throw new Error((compendiumData && compendiumData.error) || "加载失败");
+      const s = compendiumData.summary || {};
+      document.getElementById("cpTabVeh").textContent = `🚗 载具 (${(s.vehicles && s.vehicles.discovered) || 0}/${(s.vehicles && s.vehicles.total) || 0})`;
+      document.getElementById("cpTabWpn").textContent = `🔫 武器 (${(s.weapons && s.weapons.discovered) || 0}/${(s.weapons && s.weapons.total) || 0})`;
+      document.getElementById("cpTabAni").textContent = `🐊 动物 (${(s.animals && s.animals.discovered) || 0}/${(s.animals && s.animals.total) || 0})`;
+      const sv = compendiumData.save || {};
+      document.getElementById("cpSub").textContent = sv.hasSave
+        ? `已同步 ${(sv.platform || "xbox").toUpperCase()} 存档：${sv.slot}「${sv.title}」`
+        : "尚未导入主机存档（当前展示全量图鉴，导入存档后自动点亮已发现条目）";
+      selectCompendiumTab(cpActiveTab);
+    } catch (err) {
+      document.getElementById("cpBody").innerHTML = `<div style="color:#ff7b86;padding:20px;">加载图鉴失败：${err.message}</div>`;
+    }
+  }
+
+  function selectCompendiumTab(tab) {
+    cpActiveTab = tab;
+    cpStateFilter = "all";
+    cpCatFilter = "all";
+    cpLimit = 120;
+    document.querySelectorAll("#cpTabs .sm-tab").forEach(b => b.classList.toggle("active", b.dataset.ctab === tab));
+    const list = (compendiumData && compendiumData[tab]) || [];
+    const cats = [...new Set(list.map(x => x.cat))].sort();
+    const sel = document.getElementById("cpCatSelect");
+    sel.innerHTML = `<option value="all">全部分类 (${cats.length})</option>` + cats.map(c => `<option value="${c}">${c}</option>`).join("");
+    renderCompendiumBody();
+  }
+
+  function renderCompendiumBody() {
+    if (!compendiumData) return;
+    const list = compendiumData[cpActiveTab] || [];
+    const pillsBox = document.getElementById("cpStatePills");
+    const doneCnt = list.filter(x => x.state !== "none").length;
+    const lockCnt = list.length - doneCnt;
+    const pills = [
+      ["all", `全部 (${list.length})`],
+      ["done", `已解锁 (${doneCnt})`],
+      ["none", `未解锁 (${lockCnt})`],
+    ];
+    if (cpActiveTab === "vehicles") {
+      pills.push(["studied", `已驾驶 (${list.filter(x => x.state === "studied").length})`]);
+    } else if (cpActiveTab === "animals") {
+      pills.push(["studied", `已研究 (${list.filter(x => x.state === "studied").length})`]);
+    } else if (cpActiveTab === "weapons") {
+      pills.push(["standard", `标准武器 (${list.filter(x => x.isStandard).length})`]);
+    }
+    pillsBox.innerHTML = pills.map(([k, lbl]) =>
+      `<button class="sm-pill${cpStateFilter === k ? " active" : ""}" data-st="${k}">${lbl}</button>`
+    ).join("");
+    pillsBox.querySelectorAll(".sm-pill").forEach(b => {
+      b.onclick = () => { cpStateFilter = b.dataset.st; cpLimit = 120; renderCompendiumBody(); };
+    });
+
+    const kw = (document.getElementById("cpSearchInput").value || "").trim().toLowerCase();
+    const filtered = list.filter(x => {
+      if (cpStateFilter === "done" && x.state === "none") return false;
+      if (cpStateFilter === "none" && x.state !== "none") return false;
+      if (cpStateFilter === "studied" && x.state !== "studied") return false;
+      if (cpStateFilter === "standard" && !x.isStandard) return false;
+      if (cpCatFilter !== "all" && x.cat !== cpCatFilter) return false;
+      if (kw && !x.name.toLowerCase().includes(kw) && !(x.enName || "").toLowerCase().includes(kw) && !x.cat.toLowerCase().includes(kw) && !(x.code || "").toLowerCase().includes(kw)) return false;
+      return true;
+    });
+
+    const pct = list.length > 0 ? (doneCnt / list.length) * 100 : 0;
+    const shown = filtered.slice(0, cpLimit);
+    const cardsHtml = shown.map(item => {
+      const isDone = item.state !== "none";
+      const badgeText = item.state === "studied"
+        ? (cpActiveTab === "vehicles" ? "已驾驶" : "已研究")
+        : (isDone ? "已发现" : "未发现");
+      const badgeCls = item.state === "studied" ? "studied" : (isDone ? "done" : "");
+      let mediaHtml = "";
+      if (cpActiveTab === "animals") {
+        mediaHtml = item.image
+          ? `<img src="${item.image}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:6px;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div class="cp-animal-ico" style="display:none;">${item.emoji || "🐾"}</div>`
+          : `<div class="cp-animal-ico">${item.emoji || "🐾"}</div>`;
+      } else if (item.image) {
+        mediaHtml = `<img src="${item.image}" alt="" loading="lazy" />`;
+      } else {
+        mediaHtml = svgIcon(cpActiveTab === "vehicles" ? "car" : "weapon", 34);
+      }
+      const subEn = item.enName && item.enName !== item.name ? ` · ${item.enName}` : "";
+      return `<div class="cp-item ${isDone ? "done" : "locked"}">
+        <div class="cp-img-box">
+          ${mediaHtml}
+          <span class="cp-badge ${badgeCls}">${badgeText}</span>
+        </div>
+        <div class="cp-info">
+          <div class="cp-name">${item.name}</div>
+          <div class="cp-meta">${item.cat}${subEn}</div>
+        </div>
+      </div>`;
+    }).join("");
+
+    const moreHtml = filtered.length > cpLimit
+      ? `<div style="text-align:center;margin-top:14px;"><button class="dp-mini-btn" id="cpLoadMoreBtn" style="padding:7px 18px;">展开更多（剩余 ${filtered.length - cpLimit} 项）</button></div>`
+      : "";
+
+    const body = document.getElementById("cpBody");
+    body.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#b8c0d2;margin-bottom:6px;">
+        <span>当前筛选 ${filtered.length} 项 · 总体已解锁 ${doneCnt} / ${list.length}</span>
+        <span style="color:var(--gold);font-weight:700;">${pct.toFixed(1)}%</span>
+      </div>
+      <div class="prog-track thin" style="margin-bottom:12px;"><div class="prog-fill" style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="cp-grid">${cardsHtml || "<div style='color:#9aa0ae;padding:20px;'>没有匹配的图鉴条目</div>"}</div>
+      ${moreHtml}
+    `;
+    const moreBtn = document.getElementById("cpLoadMoreBtn");
+    if (moreBtn) moreBtn.onclick = () => { cpLimit += 120; renderCompendiumBody(); };
+  }
+
+  document.querySelectorAll("#cpTabs .sm-tab").forEach(b => {
+    b.onclick = () => selectCompendiumTab(b.dataset.ctab);
+  });
+  document.getElementById("cpCatSelect").onchange = (e) => { cpCatFilter = e.target.value; cpLimit = 120; renderCompendiumBody(); };
+  document.getElementById("cpSearchInput").addEventListener("input", () => { cpLimit = 120; renderCompendiumBody(); });
+
+  // ============ 手机竖屏专属导航栏 & 顶部搜索栏事件 ============
+  const mSearchInput = document.getElementById("mobileSearchInput");
+  const mSearchClear = document.getElementById("mobileSearchClear");
+  const mSearchPopup = document.getElementById("mobileSearchPopup");
+  const mMoreMenu = document.getElementById("mobileMoreMenu");
+
+  document.getElementById("mobileCatBtn").onclick = () => {
+    mMoreMenu.style.display = "none";
+    collapseBtn.click();
+  };
+  document.getElementById("mnavSave").onclick = () => {
+    mMoreMenu.style.display = "none";
+    openSaveModal(saveReport && saveReport.slot ? "overview" : "extract");
+  };
+  document.getElementById("mnavComp").onclick = () => {
+    mMoreMenu.style.display = "none";
+    openCompendiumModal("vehicles");
+  };
+  document.getElementById("mnavSync").onclick = () => {
+    mMoreMenu.style.display = "none";
+    if (isAndroid) {
+      document.getElementById("peerSyncBtn").click();
+    } else {
+      document.getElementById("syncBtn").click();
+    }
+  };
+  document.getElementById("mnavMore").onclick = (e) => {
+    e.stopPropagation();
+    mMoreMenu.style.display = mMoreMenu.style.display === "flex" ? "none" : "flex";
+  };
+  document.addEventListener("click", (e) => {
+    if (mMoreMenu.style.display === "flex" && !mMoreMenu.contains(e.target) && e.target.id !== "mnavMore") {
+      mMoreMenu.style.display = "none";
+    }
+  });
+  document.getElementById("mmoreAreas").onclick = () => {
+    document.getElementById("toggleAreasBtn").click();
+    document.getElementById("mmoreAreas").textContent = `🏷 区域地名：${showAreas ? "开" : "关"}`;
+    mMoreMenu.style.display = "none";
+  };
+  document.getElementById("mmoreSyncMap").onclick = () => {
+    mMoreMenu.style.display = "none";
+    document.getElementById("syncBtn").click();
+  };
+  document.getElementById("mmoreUpdate").onclick = () => {
+    mMoreMenu.style.display = "none";
+    checkAppUpdate(true);
+  };
+
+  function runMobileSearch() {
+    const kw = mSearchInput.value.trim().toLowerCase();
+    mSearchClear.style.display = kw ? "block" : "none";
+    searchInput.value = mSearchInput.value;
+    if (!kw) {
+      mSearchPopup.style.display = "none";
+      searchHighlightIds = null;
+      needsRender = true;
+      return;
+    }
+    runSearch();
+    searchPopup.style.display = "none";
+    document.getElementById("mspCount").textContent = `找到 ${lastSearchMatches.length} 个匹配点位`;
+    const mspList = document.getElementById("mspList");
+    mspList.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (const lm of lastSearchMatches.slice(0, 60)) {
+      const row = document.createElement("div");
+      row.className = "sp-item";
+      row.innerHTML = `
+        <img src="/api/icon/${lm.cid}.png" alt="" />
+        <div class="sp-info">
+          <div class="sp-name">${lm.name}</div>
+          <div class="sp-sub">${lm.nearText}</div>
+        </div>
+        <span class="sp-cat">${lm.cat}</span>
+      `;
+      row.onclick = () => {
+        selectedCats.add(lm.cid);
+        renderCatalogSidebar();
+        openDetail(lm, true);
+        mSearchPopup.style.display = "none";
+      };
+      frag.appendChild(row);
+    }
+    mspList.appendChild(frag);
+    mSearchPopup.style.display = "flex";
+  }
+  mSearchInput.addEventListener("input", runMobileSearch);
+  mSearchClear.onclick = () => { mSearchInput.value = ""; runMobileSearch(); };
+  document.getElementById("mspCloseBtn").onclick = () => { mSearchPopup.style.display = "none"; };
+  document.getElementById("mspShowAllBtn").onclick = () => {
+    if (!lastSearchMatches.length) return;
+    searchHighlightIds = new Set(lastSearchMatches.map(l => l.id));
+    mSearchPopup.style.display = "none";
+    fitLandmarks(lastSearchMatches);
+    needsRender = true;
   };
 
   document.getElementById("syncBtn").onclick = async (e) => {
@@ -2572,6 +3376,8 @@
       needsRender = true;
       requestAnimationFrame(renderFrame);
       startProgressSyncLoop();
+      // 启动 3 秒后静默检查一次是否有新版本（离线自动忽略）
+      setTimeout(() => checkAppUpdate(false), 3000);
     } catch (err) {
       document.getElementById("loadText").textContent = "加载失败：" + err.message;
       console.error(err);
