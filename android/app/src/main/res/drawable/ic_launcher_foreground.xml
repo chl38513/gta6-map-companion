@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Map pin silhouette in subtle Vice-pink/coral behind VI -->
+    <path
+        android:fillColor="#FF5E94"
+        android:fillAlpha="0.22"
+        android:pathData="M54,23 C41.8,23 32,32.6 32,44.6 C32,59.8 54,84 54,84 C54,84 76,59.8 76,44.6 C76,32.6 66.2,23 54,23 Z" />
+    <!-- Gold circle badge -->
+    <path
+        android:fillColor="#1B1E26"
+        android:strokeColor="#F0C05A"
+        android:strokeWidth="3.2"
+        android:pathData="M54,25 A29,29 0 1,1 53.99,25 Z" />
+    <!-- Bold Roman numeral V -->
+    <path
+        android:fillColor="#F0C05A"
+        android:pathData="M34.5,39 L41.5,39 L47.5,60.5 L53.5,39 L60.5,39 L51,70 L44,70 Z" />
+    <!-- Bold Roman numeral I -->
+    <path
+        android:fillColor="#FFE399"
+        android:pathData="M64.5,39 L71.5,39 L71.5,70 L64.5,70 Z" />
+</vector>

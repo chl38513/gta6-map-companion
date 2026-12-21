@@ -616,6 +616,7 @@
       <button class="bar-btn" id="syncBtn">↻ 同步最新</button>
       <div class="bar-divider" id="lanModalDiv"></div>
       <button class="bar-btn" id="lanModalBtn" title="手机扫码当副屏看地图">📱 手机副屏</button>
+      <button class="bar-btn" id="peerSyncBtn" style="display:none;" title="与同一 Wi-Fi 下的电脑端双向同步打卡进度与存档">🔗 同步电脑</button>
       <div class="bar-divider"></div>
       <div class="bar-search">
         <span style="color:#9aa0ae;font-size:13px;">🔍</span>
@@ -702,6 +703,33 @@
     </div>
   </div>
 
+  <!-- Android App 局域网同步电脑弹窗 -->
+  <div id="peerModal" style="position:absolute;inset:0;z-index:38;background:rgba(8,10,14,0.72);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;">
+    <div class="lan-card" style="width:390px;max-width:94vw;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-size:15px;font-weight:700;color:var(--gold);">🔗 连接电脑客户端同步</span>
+        <button class="dp-close" id="peerClose">✕</button>
+      </div>
+      <div id="peerStatusTag" class="sm-tag" style="display:inline-block;margin-bottom:10px;">⚪ 未连接（当前纯离线运行）</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="peerUrlInput" type="text" placeholder="http://192.168.x.x:8765" style="flex:1;background:#14161c;border:1px solid #323640;border-radius:7px;padding:7px 9px;color:#eceef2;font-size:13px;outline:none;" />
+        <button class="dp-mini-btn" id="peerSaveBtn" style="color:var(--gold);border-color:rgba(240,192,90,0.45);">连接</button>
+        <button class="dp-mini-btn" id="peerClearBtn">断开</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <button class="dp-mini-btn" id="peerDiscoverBtn" style="flex:1;padding:7px;">🔍 自动搜索局域网电脑</button>
+      </div>
+      <div id="peerDiscoverList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;"></div>
+      <div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:10px;">
+        <button class="sm-btn-xbox" id="peerSyncNowBtn">🔄 立即双向同步打卡进度</button>
+        <button class="sm-btn-ps5" id="peerPullSaveBtn">⬇️ 一键从电脑拉取最新存档 (.zip)</button>
+      </div>
+      <div class="lan-tip" style="margin-top:10px;">
+        连上同一 Wi-Fi 下的电脑后，手机与电脑的勾选/取消打卡会每 3 秒自动双向同步；离开 Wi-Fi 自动切回纯离线模式，不影响使用。
+      </div>
+    </div>
+  </div>
+
   <div id="tooltip"></div>
   <div id="hud">原图双通道渲染</div>
   <div id="loading"><div class="spinner"></div><div id="loadText">正在加载原版矢量地图...</div></div>
@@ -740,10 +768,78 @@
       if (res && res.rev) {
         lastProgressKey = `${res.rev}|${arr.length}`;
       }
+      if (isAndroid && peerConfig.peerUrl) {
+        setTimeout(() => runPeerSync(true), 150);
+      }
     } catch (err) {
       console.error("保存本地进度文件失败:", err);
     } finally {
       savingProgress = false;
+    }
+  }
+
+  let peerConfig = { peerUrl: "", autoSync: true };
+  let peerConnected = false;
+  let peerSyncing = false;
+
+  function updatePeerUiState() {
+    const btn = document.getElementById("peerSyncBtn");
+    const tag = document.getElementById("peerStatusTag");
+    if (btn && isAndroid) {
+      btn.style.display = "inline-flex";
+      btn.textContent = peerConnected ? "🟢 电脑已连" : "🔗 同步电脑";
+    }
+    if (tag) {
+      if (peerConnected) {
+        tag.textContent = `🟢 已连接电脑 (${peerConfig.peerUrl}) · 双向实时同步中`;
+        tag.className = "sm-tag done";
+      } else if (peerConfig.peerUrl) {
+        tag.textContent = `🟡 等待电脑上线 (${peerConfig.peerUrl}) · 当前离线运行`;
+        tag.className = "sm-tag partial";
+      } else {
+        tag.textContent = "⚪ 未连接（当前纯离线运行）";
+        tag.className = "sm-tag";
+      }
+    }
+  }
+
+  async function runPeerSync(silent = true) {
+    if (!peerConfig.peerUrl || peerSyncing) return null;
+    peerSyncing = true;
+    try {
+      const r = await fetch("/api/peer/sync-progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ peerUrl: peerConfig.peerUrl }),
+      });
+      const res = await r.json();
+      peerConnected = Boolean(res && res.connected);
+      updatePeerUiState();
+      if (res && res.ok && res.changed) {
+        await loadProgress();
+        renderCatalogSidebar();
+        if (selectedId !== null && detailPopup.style.display === "flex") {
+          const doneBtn = document.getElementById("dpDoneBtn");
+          if (doneBtn) {
+            const isDone = collected.has(selectedId);
+            doneBtn.textContent = isDone ? "✓ 已完成该点位" : "✓ 完成该点位";
+            doneBtn.className = "dp-done-btn" + (isDone ? " done" : "");
+          }
+        }
+        needsRender = true;
+      }
+      if (!silent) {
+        if (res && res.ok) alert(`同步成功！当前共同完成 ${res.count} 个点位。`);
+        else alert("连接电脑失败：" + ((res && res.error) || "请确认同一 Wi-Fi 且电脑端已打开"));
+      }
+      return res;
+    } catch (err) {
+      peerConnected = false;
+      updatePeerUiState();
+      if (!silent) alert("同步失败：" + err.message);
+      return null;
+    } finally {
+      peerSyncing = false;
     }
   }
 
@@ -2256,6 +2352,97 @@
       prompt("请手动复制地址：", txt);
     }
   };
+  // Android App 同步电脑弹窗逻辑
+  const peerModal = document.getElementById("peerModal");
+  const peerUrlInput = document.getElementById("peerUrlInput");
+  document.getElementById("peerClose").onclick = () => { peerModal.style.display = "none"; };
+  peerModal.onclick = (e) => { if (e.target === peerModal) peerModal.style.display = "none"; };
+  document.getElementById("peerSyncBtn").onclick = () => {
+    peerUrlInput.value = peerConfig.peerUrl || "";
+    updatePeerUiState();
+    peerModal.style.display = "flex";
+  };
+  document.getElementById("peerSaveBtn").onclick = async () => {
+    const url = peerUrlInput.value.trim();
+    const r = await fetch("/api/peer/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ peerUrl: url, autoSync: true }),
+    });
+    const res = await r.json();
+    peerConfig = { peerUrl: res.peerUrl || "", autoSync: true };
+    peerUrlInput.value = peerConfig.peerUrl;
+    peerConnected = false;
+    updatePeerUiState();
+    if (peerConfig.peerUrl) await runPeerSync(false);
+  };
+  document.getElementById("peerClearBtn").onclick = async () => {
+    await fetch("/api/peer/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ peerUrl: "", autoSync: true }),
+    });
+    peerConfig = { peerUrl: "", autoSync: true };
+    peerConnected = false;
+    peerUrlInput.value = "";
+    updatePeerUiState();
+  };
+  document.getElementById("peerDiscoverBtn").onclick = async (e) => {
+    const b = e.currentTarget;
+    const listBox = document.getElementById("peerDiscoverList");
+    b.textContent = "🔍 正在搜索同一 Wi-Fi 下的电脑..."; b.disabled = true;
+    listBox.innerHTML = "";
+    try {
+      const r = await fetch("/api/peer/discover");
+      const data = await r.json();
+      const peers = data.peers || [];
+      if (!peers.length) {
+        listBox.innerHTML = "<div class='sm-row-sub'>未自动搜到电脑，请确认电脑端已启动并在同一 Wi-Fi，或直接手动输入电脑「手机副屏」里的地址。</div>";
+      } else {
+        for (const p of peers) {
+          const item = document.createElement("button");
+          item.className = "dp-mini-btn";
+          item.style.cssText = "text-align:left;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;";
+          item.innerHTML = `<span>💻 ${p.name || "电脑"}</span><span style="color:var(--gold);">${p.url}</span>`;
+          item.onclick = () => {
+            peerUrlInput.value = p.url;
+            document.getElementById("peerSaveBtn").click();
+          };
+          listBox.appendChild(item);
+        }
+      }
+    } catch (err) {
+      listBox.innerHTML = `<div class='sm-row-sub' style='color:#ff7b86;'>搜索失败：${err.message}</div>`;
+    } finally {
+      b.textContent = "🔍 自动搜索局域网电脑"; b.disabled = false;
+    }
+  };
+  document.getElementById("peerSyncNowBtn").onclick = () => runPeerSync(false);
+  document.getElementById("peerPullSaveBtn").onclick = async (e) => {
+    const b = e.currentTarget;
+    const url = (peerUrlInput.value || peerConfig.peerUrl || "").trim();
+    if (!url) { alert("请先连接或输入电脑端地址"); return; }
+    b.textContent = "⬇️ 正在从电脑拉取并解析最新存档..."; b.disabled = true;
+    try {
+      const r = await fetch("/api/peer/pull-save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ peerUrl: url }),
+      });
+      const res = await r.json();
+      if (!res.ok) throw new Error(res.error || "拉取失败");
+      await Promise.all([loadProgress(), loadSaveReport()]);
+      renderCatalogSidebar();
+      needsRender = true;
+      peerModal.style.display = "none";
+      alert(`同步成功！已从电脑拉取 [${res.platform.toUpperCase()}] ${res.slot}（总完成度 ${res.overallPercent}%）${res.importedKeys ? " 及 Xbox 密钥" : ""}。`);
+    } catch (err) {
+      alert("从电脑拉取存档失败：" + err.message);
+    } finally {
+      b.textContent = "⬇️ 一键从电脑拉取最新存档 (.zip)"; b.disabled = false;
+    }
+  };
+
   document.getElementById("syncBtn").onclick = async (e) => {
     const btn = e.currentTarget;
     btn.textContent = "↻ 同步中..."; btn.disabled = true;
@@ -2353,13 +2540,24 @@
       window.addEventListener("resize", onViewportResize);
       window.addEventListener("orientationchange", () => setTimeout(onViewportResize, 120));
       // 检测是否为 Android 离线 App 环境
-      fetch("/api/lan-info").then(r => r.json()).then(info => {
+      fetch("/api/lan-info").then(r => r.json()).then(async info => {
         if (info && info.isAndroid) {
           isAndroid = true;
           const lb = document.getElementById("lanModalBtn");
           const ld = document.getElementById("lanModalDiv");
           if (lb) lb.style.display = "none";
           if (ld) ld.style.display = "none";
+          try {
+            const cr = await fetch("/api/peer/config");
+            peerConfig = await cr.json();
+          } catch {}
+          updatePeerUiState();
+          if (peerConfig.peerUrl) runPeerSync(true);
+          setInterval(() => {
+            if (isAndroid && peerConfig.peerUrl && !savingProgress && document.visibilityState !== "hidden") {
+              runPeerSync(true);
+            }
+          }, 3500);
         }
       }).catch(() => {});
 

@@ -95,14 +95,43 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // 显示轻量暗色启动过渡页
+        // 显示适配手机 DPI 的暗色大字启动开屏页
         webView.loadDataWithBaseURL(
             null,
             """
-            <html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#14161a;color:#eceef2;font-family:sans-serif;">
-            <div style="text-align:center;">
-              <div style="font-size:20px;font-weight:700;color:#f0c05a;margin-bottom:8px;">GTA VI 全收集互动地图</div>
-              <div style="font-size:13px;color:#9aa0ae;">正在启动本地离线引擎与存档解析器...</div>
+            <!DOCTYPE html><html lang="zh-CN"><head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+            <style>
+              * { box-sizing: border-box; margin: 0; padding: 0; }
+              body {
+                height: 100vh; display: flex; align-items: center; justify-content: center;
+                background: radial-gradient(circle at 50% 35%, #241f30 0%, #14161a 70%);
+                color: #eceef2; font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+                padding: 24px;
+              }
+              .wrap { text-align: center; max-width: 90vw; }
+              .badge {
+                width: 78px; height: 78px; margin: 0 auto 20px; border-radius: 50%;
+                background: #1b1e26; border: 3px solid #f0c05a;
+                display: flex; align-items: center; justify-content: center;
+                font-size: 32px; font-weight: 800; color: #f0c05a; letter-spacing: 1px;
+                box-shadow: 0 8px 28px rgba(240, 192, 90, 0.25);
+              }
+              h1 { font-size: 28px; font-weight: 700; color: #f0c05a; margin-bottom: 12px; letter-spacing: 0.5px; }
+              p { font-size: 16px; color: #b8c0d2; line-height: 1.6; }
+              .sp {
+                width: 34px; height: 34px; margin: 24px auto 0;
+                border: 3px solid rgba(255,255,255,0.14); border-top-color: #f0c05a;
+                border-radius: 50%; animation: s 0.8s linear infinite;
+              }
+              @keyframes s { to { transform: rotate(360deg); } }
+            </style></head>
+            <body><div class="wrap">
+              <div class="badge">VI</div>
+              <h1>GTA VI 全收集互动地图</h1>
+              <p>正在启动本地离线引擎与存档解析器...</p>
+              <div class="sp"></div>
             </div></body></html>
             """.trimIndent(),
             "text/html",

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -89,6 +90,188 @@ def _resolve_sg_root() -> Path:
 SG_ART_DIR = _resolve_sg_root() / "ui" / "art"
 PROGRESS_PATH = DATA_DIR / "progress.json"
 SAVE_REPORT_PATH = DATA_DIR / "save_report.json"
+PEER_CONFIG_PATH = DATA_DIR / "peer_config.json"
+DISCOVERY_PORT = 18765
+DISCOVERY_MAGIC = b"GTA6_MAP_DISCOVER_V1"
+
+_PROGRESS_LOCK = threading.Lock()
+
+
+def _load_progress_doc() -> dict:
+    """读取 progress.json，并兼容旧格式补全按时间戳记录的 ops 字段（用于双向同步防冲突）。"""
+    if PROGRESS_PATH.exists():
+        try:
+            doc = json.loads(PROGRESS_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            doc = {}
+    else:
+        doc = {}
+    ids = sorted({int(x) for x in (doc.get("collectedIds") or [])})
+    rev = int(doc.get("rev") or 0)
+    raw_ops = doc.get("ops") if isinstance(doc.get("ops"), dict) else {}
+    ops: dict[str, list[int]] = {}
+    for k, v in raw_ops.items():
+        try:
+            if isinstance(v, (list, tuple)) and len(v) >= 2:
+                ops[str(int(k))] = [1 if int(v[0]) else 0, int(v[1])]
+        except Exception:
+            continue
+    base_ts = rev if rev > 0 else 1
+    for i in ids:
+        sk = str(i)
+        if sk not in ops:
+            ops[sk] = [1, base_ts]
+    return {
+        "count": len(ids),
+        "updatedAt": doc.get("updatedAt") or "",
+        "rev": rev,
+        "collectedIds": ids,
+        "ops": ops,
+    }
+
+
+def _write_progress_doc(doc: dict) -> dict:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = PROGRESS_PATH.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(PROGRESS_PATH)
+    return doc
+
+
+def save_progress_from_ids(new_ids: list[int]) -> dict:
+    with _PROGRESS_LOCK:
+        cur = _load_progress_doc()
+        old_set = set(cur["collectedIds"])
+        new_set = {int(x) for x in new_ids}
+        now_ms = int(time.time() * 1000)
+        ops = dict(cur["ops"])
+        for i in (new_set - old_set):
+            ops[str(i)] = [1, now_ms]
+        for i in (old_set - new_set):
+            ops[str(i)] = [0, now_ms]
+        ids_sorted = sorted(new_set)
+        doc = {
+            "count": len(ids_sorted),
+            "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "rev": now_ms,
+            "collectedIds": ids_sorted,
+            "ops": ops,
+        }
+        return _write_progress_doc(doc)
+
+
+def merge_progress_remote(remote_doc: dict) -> tuple[dict, bool]:
+    """按每个点位最后操作时间戳（LWW）双向合并进度，勾选与取消勾选均不冲突。"""
+    with _PROGRESS_LOCK:
+        cur = _load_progress_doc()
+        merged_ops = dict(cur["ops"])
+        r_ops = remote_doc.get("ops") if isinstance(remote_doc.get("ops"), dict) else {}
+        r_ids = {int(x) for x in (remote_doc.get("collectedIds") or [])}
+        r_rev = int(remote_doc.get("rev") or 1)
+
+        # 若对端是旧格式无 ops，用 collectedIds 构造
+        if not r_ops and r_ids:
+            r_ops = {str(i): [1, r_rev] for i in r_ids}
+
+        changed = False
+        for k, v in r_ops.items():
+            try:
+                sk = str(int(k))
+                rv = 1 if int(v[0]) else 0
+                rts = int(v[1])
+            except Exception:
+                continue
+            lv_pair = merged_ops.get(sk)
+            if lv_pair is None or rts > lv_pair[1] or (rts == lv_pair[1] and rv > lv_pair[0]):
+                if lv_pair != [rv, rts]:
+                    merged_ops[sk] = [rv, rts]
+                    changed = True
+
+        new_ids = sorted(int(k) for k, (v, _) in merged_ops.items() if v == 1)
+        if not changed and new_ids == cur["collectedIds"]:
+            return cur, False
+
+        now_ms = max(int(time.time() * 1000), cur["rev"] + 1)
+        doc = {
+            "count": len(new_ids),
+            "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "rev": now_ms,
+            "collectedIds": new_ids,
+            "ops": merged_ops,
+        }
+        return _write_progress_doc(doc), True
+
+
+def _load_peer_config() -> dict:
+    if PEER_CONFIG_PATH.exists():
+        try:
+            d = json.loads(PEER_CONFIG_PATH.read_text(encoding="utf-8"))
+            return {"peerUrl": str(d.get("peerUrl") or "").rstrip("/"), "autoSync": bool(d.get("autoSync", True))}
+        except Exception:
+            pass
+    return {"peerUrl": "", "autoSync": True}
+
+
+def _save_peer_config(peer_url: str, auto_sync: bool = True) -> dict:
+    url = (peer_url or "").strip().rstrip("/")
+    if url and not url.startswith(("http://", "https://")):
+        url = "http://" + url
+    cfg = {"peerUrl": url, "autoSync": bool(auto_sync)}
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    PEER_CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cfg
+
+
+def _start_udp_discovery_responder(http_port: int) -> None:
+    """桌面端后台监听局域网 UDP 广播，响应手机 App 的自动发现请求。"""
+    def _loop() -> None:
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("", DISCOVERY_PORT))
+        except Exception:
+            return
+        while True:
+            try:
+                data, addr = sock.recvfrom(1024)
+                if data.strip() == DISCOVERY_MAGIC:
+                    ip = get_lan_ip()
+                    resp = json.dumps({
+                        "name": socket.gethostname(),
+                        "ip": ip,
+                        "port": http_port,
+                        "url": f"http://{ip}:{http_port}",
+                    }, ensure_ascii=False).encode("utf-8")
+                    sock.sendto(resp, addr)
+            except Exception:
+                continue
+    threading.Thread(target=_loop, daemon=True).start()
+
+
+def discover_lan_peers(timeout: float = 1.2) -> list[dict]:
+    """手机端发送局域网 UDP 广播，发现同一 Wi-Fi 下运行的电脑端地图服务。"""
+    found: dict[str, dict] = {}
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.settimeout(0.35)
+        sock.sendto(DISCOVERY_MAGIC, ("255.255.255.255", DISCOVERY_PORT))
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                data, _ = sock.recvfrom(2048)
+                info = json.loads(data.decode("utf-8"))
+                u = str(info.get("url") or "").rstrip("/")
+                if u:
+                    found[u] = info
+            except socket.timeout:
+                continue
+            except Exception:
+                break
+        sock.close()
+    except Exception:
+        pass
+    return list(found.values())
 
 _SAVE_MANAGER = None
 
@@ -307,8 +490,8 @@ def make_handler(state: MapState):
                         "<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;"
                         "background:#14161a;color:#eef1f7;font-family:'Microsoft YaHei',sans-serif;}"
                         ".box{width:420px;max-width:90vw;background:#1b1d23;border:1px solid #323640;border-radius:12px;padding:24px;text-align:center;}"
-                        ".sp{width:36px;height:36px;margin:0 auto 14px;border:3px solid rgba(255,255,255,.15);border-top-color:#f0c05a;border-radius:50%;animation:s .8s linear infinite;}"
-                        "@keyframes s{to{transform:rotate(360deg)}}h2{margin:0 0 8px;font-size:18px;color:#f0c05a;}p{margin:6px 0;font-size:13px;color:#aab1c0;}</style></head>"
+                        ".sp{width:40px;height:40px;margin:0 auto 16px;border:3px solid rgba(255,255,255,.15);border-top-color:#f0c05a;border-radius:50%;animation:s .8s linear infinite;}"
+                        "@keyframes s{to{transform:rotate(360deg)}}h2{margin:0 0 10px;font-size:22px;color:#f0c05a;}p{margin:8px 0;font-size:15px;line-height:1.6;color:#c2c9d8;}</style></head>"
                         "<body><div class='box'><div class='sp'></div><h2>GTA 6 本地地图首次初始化</h2>"
                         "<p id='msg'>正在拉取地图点位与矢量底图，请稍候（约 30 秒，仅首次需要联网）...</p>"
                         "<p id='err' style='color:#ff7b86;'></p></div>"
@@ -468,6 +651,15 @@ def make_handler(state: MapState):
                 self._send(b'{"ok":true}', "application/json; charset=utf-8")
                 return
 
+            if path == "/api/peer/config":
+                self._send(json.dumps(_load_peer_config(), ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return
+
+            if path == "/api/peer/discover":
+                peers = discover_lan_peers()
+                self._send(json.dumps({"peers": peers}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return
+
             self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:
@@ -509,19 +701,96 @@ def make_handler(state: MapState):
                     length = int(self.headers.get("Content-Length", "0"))
                     raw = self.rfile.read(length) if length > 0 else b"{}"
                     body = json.loads(raw.decode("utf-8"))
-                    ids = sorted({int(x) for x in (body.get("collectedIds") or [])})
-                    rev = int(time.time() * 1000)
-                    payload = {
-                        "count": len(ids),
-                        "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
-                        "rev": rev,
-                        "collectedIds": ids,
-                    }
-                    DATA_DIR.mkdir(parents=True, exist_ok=True)
-                    tmp = PROGRESS_PATH.with_suffix(".json.tmp")
-                    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-                    tmp.replace(PROGRESS_PATH)
-                    self._send(json.dumps({"ok": True, "count": len(ids), "rev": rev}).encode("utf-8"), "application/json; charset=utf-8")
+                    doc = save_progress_from_ids(body.get("collectedIds") or [])
+                    self._send(json.dumps({"ok": True, "count": doc["count"], "rev": doc["rev"]}).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/progress/merge":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length > 0 else b"{}"
+                    body = json.loads(raw.decode("utf-8"))
+                    doc, changed = merge_progress_remote(body)
+                    resp = {"ok": True, "changed": changed, **doc}
+                    self._send(json.dumps(resp, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/peer/config":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8"))
+                    cfg = _save_peer_config(body.get("peerUrl") or "", bool(body.get("autoSync", True)))
+                    self._send(json.dumps({"ok": True, **cfg}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/peer/sync-progress":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8")) if length > 0 else {}
+                    peer_url = (body.get("peerUrl") or _load_peer_config().get("peerUrl") or "").strip().rstrip("/")
+                    if not peer_url:
+                        self._send(json.dumps({"ok": False, "connected": False, "error": "未配置电脑地址"}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                        return
+                    local_doc = _load_progress_doc()
+                    req = urllib.request.Request(
+                        f"{peer_url}/api/progress/merge",
+                        data=json.dumps(local_doc, ensure_ascii=False).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=4) as r:
+                        remote_merged = json.loads(r.read().decode("utf-8"))
+                    merged_doc, local_changed = merge_progress_remote(remote_merged)
+                    self._send(
+                        json.dumps({
+                            "ok": True,
+                            "connected": True,
+                            "changed": local_changed,
+                            "remoteChanged": bool(remote_merged.get("changed")),
+                            "count": merged_doc["count"],
+                            "rev": merged_doc["rev"],
+                        }, ensure_ascii=False).encode("utf-8"),
+                        "application/json; charset=utf-8",
+                    )
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "connected": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8")
+                return
+
+            if path == "/api/peer/pull-save":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8")) if length > 0 else {}
+                    peer_url = (body.get("peerUrl") or _load_peer_config().get("peerUrl") or "").strip().rstrip("/")
+                    if not peer_url:
+                        raise ValueError("请先填写或搜索连接电脑端地址")
+                    req = urllib.request.Request(f"{peer_url}/api/saves/export-zip?bundle=1", headers={"User-Agent": "GTA6-AndroidApp/1.0"})
+                    with urllib.request.urlopen(req, timeout=25) as r:
+                        zip_bytes = r.read()
+                    if len(zip_bytes) < 256 or zip_bytes[:4] != b"PK\x03\x04":
+                        raise ValueError("电脑端暂无可导出的本地存档")
+                    rep = _sm().import_uploaded_save("pc_sync_bundle.zip", zip_bytes, merge_existing=True)
+                    self._send(
+                        json.dumps({
+                            "ok": True,
+                            "slot": rep["slot"],
+                            "title": rep["title"],
+                            "platform": rep["platform"],
+                            "overallPercent": rep["overallPercent"],
+                            "importedKeys": bool(rep.get("importedKeys")),
+                            "mergedProgressCount": int(rep.get("mergedProgressCount") or 0),
+                        }, ensure_ascii=False).encode("utf-8"),
+                        "application/json; charset=utf-8",
+                    )
                 except Exception as exc:
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
@@ -768,6 +1037,8 @@ def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = T
         INIT_STATUS.update(ready=True, stage="ready", message="就绪", error=None)
 
     server = ThreadingHTTPServer((host, port), make_handler(state))
+    if not IS_ANDROID:
+        _start_udp_discovery_responder(port)
     local_url = f"http://127.0.0.1:{port}"
     lan_url = f"http://{get_lan_ip()}:{port}"
     print(f"GTA 6 本地原版互动地图已启动:")
