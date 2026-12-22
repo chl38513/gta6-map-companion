@@ -1890,7 +1890,18 @@
     return best;
   }
 
+  let lastTouchEventAt = 0;
+  window.addEventListener("touchstart", () => {
+    lastTouchEventAt = Date.now();
+    if (hoveredId !== null || tooltip.style.display !== "none") {
+      hoveredId = null;
+      tooltip.style.display = "none";
+      needsRender = true;
+    }
+  }, { passive: true, capture: true });
+
   uiCanvas.addEventListener("mousedown", e => {
+    if (Date.now() - lastTouchEventAt < 800) return;
     isDragging = true; dragMoved = false; lastX = e.clientX; lastY = e.clientY;
     targetCam = null;
     uiCanvas.classList.add("dragging");
@@ -1904,6 +1915,16 @@
       lastX = e.clientX; lastY = e.clientY;
       needsRender = true;
       tooltip.style.display = "none";
+      return;
+    }
+    // 忽略触摸屏合成的 mousemove，以及光标在按钮/侧边栏/弹窗上方的事件（避免穿透触发底层标点悬浮名）
+    if (Date.now() - lastTouchEventAt < 800 || e.target !== uiCanvas) {
+      if (hoveredId !== null || tooltip.style.display !== "none") {
+        hoveredId = null;
+        uiCanvas.style.cursor = "grab";
+        tooltip.style.display = "none";
+        needsRender = true;
+      }
       return;
     }
     const rect = uiCanvas.getBoundingClientRect();
