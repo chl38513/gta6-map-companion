@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "v1.3.0"
+APP_VERSION = "v1.3.1"
 GITHUB_REPO = "chl38513/gta6-map-companion"
 ASSETS_BACKUP_TAG = "assets-backup"
 LMV_BACKUP_FILENAME = "gta6-map-lmv-backup.zip"

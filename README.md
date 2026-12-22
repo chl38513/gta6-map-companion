@@ -29,13 +29,13 @@
 ## 下载与运行方式
 
 ### 方式一：Windows 原生桌面便携版（推荐，零环境依赖）
-无需安装 Python、无需安装 Save Garage，直接前往 [Releases](https://github.com/chl38513/gta6-map-companion/releases) 下载 **`gta6-map-companion-v1.3.0-win64-portable.zip`**：
+无需安装 Python、无需安装 Save Garage，直接前往 [Releases](https://github.com/chl38513/gta6-map-companion/releases) 下载 **`gta6-map-companion-v1.3.1-win64-portable.zip`**：
 - 解压后目录极其整洁，仅包含 **`GTA6MapCompanion.exe`** 和 **`app/`** 文件夹（已内置便携 Python 3.13、`cryptography`、WebView2 控件、`save-garage` 引擎、PS5 传输模块及全部 473 张离线图标/动物图），整个 `GTA6MapCompanion` 文件夹可直接拷到 U 盘或任意 Windows 10/11 电脑即开即用；
 - **直接双击 `GTA6MapCompanion.exe`**：以原生桌面窗口秒开地图（内置 473 张图片与 LOD2 矢量底图），后台自动带进度条拉取高精度 LOD6 矢量分块并无缝热切换，之后即可 100% 离线使用全部功能；
 - 便携版数据位置：密钥与存档保存在 `app/saves/`（完全独立隔离），地图缓存与打卡进度保存在 `app/data/`。
 
 ### 方式二：纯离线 Android App（APK）
-- **直接安装（推荐）**：前往 [Releases](https://github.com/chl38513/gta6-map-companion/releases) 下载 **`gta6-map-companion-v1.3.0-android.apk`** 传到手机直接安装即可（支持 `arm64-v8a` / `armeabi-v7a`）。
+- **直接安装（推荐）**：前往 [Releases](https://github.com/chl38513/gta6-map-companion/releases) 下载 **`gta6-map-companion-v1.3.1-android.apk`** 传到手机直接安装即可（支持 `arm64-v8a` / `armeabi-v7a`）。
 - 首次打开 1～3 秒直接进入内置粗略矢量地图，后台静默补全高精 LOD6 矢量分块（顶部显示下载进度并自动热更新），之后即可 100% 离线查点位、打卡，并在「提取与导入」中直接选择电脑导出的 `.zip` 迁移包或与电脑局域网同步存档。
 - **自行编译（开发者）**：
   - 云端编译：在 GitHub 仓库 **Actions → Build Offline Android APK → Run workflow** 一键云端编译；
