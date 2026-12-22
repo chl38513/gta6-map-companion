@@ -399,7 +399,273 @@ def check_github_update() -> dict:
         "assetName": asset_name,
         "assetSizeMb": asset_mb,
         "isAndroid": IS_ANDROID,
+        "canAutoInstall": _can_auto_install(),
     }
+
+
+UPDATE_DIR = DATA_DIR / "_update"
+UPDATE_STATUS: dict[str, object] = {
+    "state": "idle",        # idle | downloading | verifying | ready | applying | error
+    "percent": 0,
+    "downloadedMb": 0.0,
+    "totalMb": 0.0,
+    "version": "",
+    "filePath": "",
+    "message": "",
+    "error": None,
+}
+_UPDATE_LOCK = threading.Lock()
+
+
+def _detect_portable_root() -> Path | None:
+    """检测当前是否为可写的 Windows 便携版目录（存在同级 GTA6MapCompanion.exe）。"""
+    if IS_ANDROID or os.name != "nt":
+        return None
+    if BASE_DIR.name.lower() == "app" and (BASE_DIR.parent / "GTA6MapCompanion.exe").exists():
+        root = BASE_DIR.parent
+        try:
+            probe = root / ".gta6_write_probe"
+            probe.write_bytes(b"ok")
+            probe.unlink(missing_ok=True)
+            return root
+        except Exception:
+            return None
+    return None
+
+
+def _can_auto_install() -> bool:
+    if IS_ANDROID:
+        return True
+    return _detect_portable_root() is not None
+
+
+def _cleanup_old_updates() -> None:
+    """启动时自动清理上次更新残留的临时安装包，释放空间。"""
+    try:
+        if UPDATE_DIR.exists():
+            import shutil
+            shutil.rmtree(UPDATE_DIR, ignore_errors=True)
+    except Exception:
+        pass
+
+
+def _download_update_worker(download_url: str, mirror_url: str, version: str, asset_name: str) -> None:
+    """后台流式下载更新包（镜像优先、失败切直连并支持断流重试），完成后校验 ZIP/APK 完整性。"""
+    if not _UPDATE_LOCK.acquire(blocking=False):
+        return
+    try:
+        UPDATE_DIR.mkdir(parents=True, exist_ok=True)
+        safe_name = Path(asset_name or ("update.apk" if IS_ANDROID else "update.zip")).name
+        if not safe_name.lower().endswith((".apk", ".zip")):
+            safe_name = "update.apk" if IS_ANDROID else "update.zip"
+        dst = UPDATE_DIR / safe_name
+        tmp = UPDATE_DIR / (safe_name + ".part")
+        tmp.unlink(missing_ok=True)
+
+        candidates = []
+        if mirror_url:
+            candidates.append(("国内镜像", mirror_url))
+        if download_url:
+            candidates.append(("GitHub 直连", download_url))
+        if not candidates:
+            raise RuntimeError("未提供有效的更新包下载地址")
+
+        UPDATE_STATUS.update(
+            state="downloading",
+            percent=0,
+            downloadedMb=0.0,
+            totalMb=0.0,
+            version=version,
+            filePath="",
+            message="正在连接下载服务器...",
+            error=None,
+        )
+
+        last_err: Exception | None = None
+        downloaded_ok = False
+        for src_label, url in candidates:
+            try:
+                downloaded = 0
+                total_len = 0
+                # 单源允许最多 3 次 Range 断点续传，抗国内镜像偶发断流
+                for attempt in range(4):
+                    headers = {"User-Agent": "GTA6-Map-Companion/1.3"}
+                    mode = "wb"
+                    if downloaded > 0:
+                        headers["Range"] = f"bytes={downloaded}-"
+                        mode = "ab"
+                    req = urllib.request.Request(url, headers=headers)
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        cl = int(r.headers.get("Content-Length") or 0)
+                        if downloaded == 0:
+                            total_len = cl
+                        elif r.status == 200:
+                            # 服务器不支持 Range，从头写
+                            downloaded = 0
+                            total_len = cl
+                            mode = "wb"
+                        with tmp.open(mode) as fout:
+                            while True:
+                                chunk = r.read(131072)
+                                if not chunk:
+                                    break
+                                fout.write(chunk)
+                                downloaded += len(chunk)
+                                mb_d = round(downloaded / (1024 * 1024), 2)
+                                mb_t = round(total_len / (1024 * 1024), 2) if total_len > 0 else 0.0
+                                pct = min(99, int(downloaded * 100 / total_len)) if total_len > 0 else 0
+                                msg = (
+                                    f"正在从{src_label}下载 {mb_d:.1f} / {mb_t:.1f} MB ({pct}%)"
+                                    if total_len > 0
+                                    else f"正在从{src_label}下载 {mb_d:.1f} MB..."
+                                )
+                                UPDATE_STATUS.update(
+                                    state="downloading",
+                                    percent=pct,
+                                    downloadedMb=mb_d,
+                                    totalMb=mb_t,
+                                    message=msg,
+                                )
+                    if total_len == 0 or downloaded >= total_len:
+                        break
+                    if attempt == 3:
+                        raise RuntimeError(f"下载不完整（{downloaded}/{total_len} 字节）")
+
+                if tmp.stat().st_size < 1024 * 1024:
+                    raise RuntimeError("下载文件体积异常偏小")
+                with tmp.open("rb") as fchk:
+                    if fchk.read(4) != b"PK\x03\x04":
+                        raise RuntimeError("下载内容不是有效的 ZIP/APK 安装包")
+
+                UPDATE_STATUS.update(state="verifying", percent=99, message="正在校验安装包完整性...")
+                with zipfile.ZipFile(tmp, "r") as zf:
+                    names = set(zf.namelist())
+                    if IS_ANDROID:
+                        if "AndroidManifest.xml" not in names:
+                            raise RuntimeError("APK 结构校验失败（缺少 AndroidManifest.xml）")
+                    else:
+                        has_exe = any(n.endswith("GTA6MapCompanion.exe") for n in names)
+                        has_app = any(n.endswith("app/app.py") for n in names)
+                        if not (has_exe and has_app):
+                            raise RuntimeError("Windows 便携包结构校验失败（缺少核心程序文件）")
+                    bad = zf.testzip()
+                    if bad is not None:
+                        raise RuntimeError(f"安装包压缩校验损坏：{bad}")
+
+                if dst.exists():
+                    dst.unlink()
+                tmp.replace(dst)
+                downloaded_ok = True
+                break
+            except Exception as exc:
+                last_err = exc
+                tmp.unlink(missing_ok=True)
+                continue
+
+        if not downloaded_ok:
+            raise RuntimeError(f"下载更新包失败：{last_err}")
+
+        UPDATE_STATUS.update(
+            state="ready",
+            percent=100,
+            filePath=str(dst),
+            message="下载完成并校验通过，准备安装！",
+            error=None,
+        )
+    except Exception as exc:
+        UPDATE_STATUS.update(
+            state="error",
+            message="下载或校验更新包失败",
+            error=str(exc),
+        )
+    finally:
+        _UPDATE_LOCK.release()
+
+
+def _apply_windows_update(zip_path: Path) -> None:
+    """解压 Windows 便携更新包，启动独立 PowerShell 脚本等待当前客户端退出后安全覆盖（保留 saves/ 与 data/）并重启。"""
+    import shutil
+    import tempfile
+
+    portable_root = _detect_portable_root()
+    if portable_root is None:
+        raise RuntimeError("当前不是可写的 Windows 便携版目录，请手动解压覆盖更新。")
+
+    staging = UPDATE_DIR / "staging"
+    if staging.exists():
+        shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True, exist_ok=True)
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        zf.extractall(staging)
+
+    # 兼容压缩包根目录下直接放 GTA6MapCompanion.exe 或嵌套一层 GTA6MapCompanion/ 目录
+    src_root = staging
+    if not (src_root / "GTA6MapCompanion.exe").exists():
+        for sub in staging.iterdir():
+            if sub.is_dir() and (sub / "GTA6MapCompanion.exe").exists():
+                src_root = sub
+                break
+    if not (src_root / "GTA6MapCompanion.exe").exists() or not (src_root / "app" / "app.py").exists():
+        raise RuntimeError("解压后的更新包目录结构异常，已取消覆盖。")
+
+    cur_pid = os.getpid()
+    ps1_path = Path(tempfile.gettempdir()) / f"gta6_apply_update_{cur_pid}.ps1"
+
+    def _ps_quote(p: Path) -> str:
+        return str(p).replace("'", "''")
+
+    ps1_code = f"""$ErrorActionPreference = 'SilentlyContinue'
+$pyPid = {cur_pid}
+$dstRoot = '{_ps_quote(portable_root)}'
+$srcRoot = '{_ps_quote(src_root)}'
+$updDir  = '{_ps_quote(UPDATE_DIR)}'
+$exePath = Join-Path $dstRoot 'GTA6MapCompanion.exe'
+
+# 1. 优雅关闭正在运行的桌面壳与后端 Python 进程
+Get-Process -Name 'GTA6MapCompanion' -ErrorAction SilentlyContinue | ForEach-Object {{
+    $_.CloseMainWindow() | Out-Null
+}}
+for ($i = 0; $i -lt 25; $i++) {{
+    $exeAlive = Get-Process -Name 'GTA6MapCompanion' -ErrorAction SilentlyContinue
+    $pyAlive  = Get-Process -Id $pyPid -ErrorAction SilentlyContinue
+    if (-not $exeAlive -and -not $pyAlive) {{ break }}
+    if ($i -eq 12) {{
+        Get-Process -Name 'GTA6MapCompanion' -ErrorAction SilentlyContinue | Stop-Process -Force
+        Stop-Process -Id $pyPid -Force -ErrorAction SilentlyContinue
+    }}
+    Start-Sleep -Milliseconds 300
+}}
+Start-Sleep -Milliseconds 400
+
+# 2. 覆盖新版 GTA6MapCompanion.exe 与 app/（显式跳过 app\\data 与 app\\saves 保护全部用户数据）
+Copy-Item -Force (Join-Path $srcRoot 'GTA6MapCompanion.exe') $exePath
+$srcApp = Join-Path $srcRoot 'app'
+$dstApp = Join-Path $dstRoot 'app'
+robocopy $srcApp $dstApp /E /XD (Join-Path $srcApp 'data') (Join-Path $srcApp 'saves') /R:3 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+
+# 3. 清理临时目录并自动重启新版客户端
+Remove-Item -Recurse -Force $updDir -ErrorAction SilentlyContinue
+Start-Process -FilePath $exePath -WorkingDirectory $dstRoot
+Remove-Item -Force $MyInvocation.MyCommand.Path -ErrorAction SilentlyContinue
+"""
+    ps1_path.write_text(ps1_code, encoding="utf-8-sig")
+
+    creation_flags = 0x00000008 | 0x08000000  # DETACHED_PROCESS | CREATE_NO_WINDOW
+    subprocess.Popen(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-File",
+            str(ps1_path),
+        ],
+        creationflags=creation_flags,
+        close_fds=True,
+    )
 
 
 def _start_udp_discovery_responder(http_port: int) -> None:
@@ -916,6 +1182,13 @@ def make_handler(state: MapState):
                     self._send(err, "application/json; charset=utf-8")
                 return
 
+            if path == "/api/update/status":
+                payload = dict(UPDATE_STATUS)
+                payload["canAutoInstall"] = _can_auto_install()
+                payload["isAndroid"] = IS_ANDROID
+                self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return
+
             if path == "/api/compendium":
                 try:
                     if str(BASE_DIR) not in sys.path:
@@ -1382,6 +1655,58 @@ def make_handler(state: MapState):
                 self._send(json.dumps({"ok": True, "status": HQ_STATUS}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
 
+            if path == "/api/update/download":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                    dl_url = str(body.get("downloadUrl") or "").strip()
+                    mirror_url = str(body.get("mirrorUrl") or "").strip()
+                    ver = str(body.get("version") or "").strip()
+                    asset_name = str(body.get("assetName") or "").strip()
+                    if not dl_url and not mirror_url:
+                        info = check_github_update()
+                        dl_url = str(info.get("downloadUrl") or "")
+                        mirror_url = str(info.get("mirrorUrl") or "")
+                        ver = str(info.get("latestVersion") or "")
+                        asset_name = str(info.get("assetName") or "")
+                    if UPDATE_STATUS.get("state") not in ("downloading", "verifying"):
+                        threading.Thread(
+                            target=_download_update_worker,
+                            args=(dl_url, mirror_url, ver, asset_name),
+                            daemon=True,
+                        ).start()
+                    self._send(json.dumps({"ok": True, "status": UPDATE_STATUS}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/update/apply":
+                try:
+                    fp_str = str(UPDATE_STATUS.get("filePath") or "")
+                    fp = Path(fp_str) if fp_str else None
+                    if not fp or not fp.exists():
+                        raise RuntimeError("未找到已下载的更新包，请先重新下载。")
+                    if IS_ANDROID:
+                        self._send(
+                            json.dumps({"ok": True, "mode": "android_apk", "filePath": str(fp)}, ensure_ascii=False).encode("utf-8"),
+                            "application/json; charset=utf-8",
+                        )
+                        return
+                    UPDATE_STATUS.update(state="applying", message="正在解压并启动自动更新程序，客户端即将重启...")
+                    _apply_windows_update(fp)
+                    self._send(
+                        json.dumps({"ok": True, "mode": "windows_restart"}, ensure_ascii=False).encode("utf-8"),
+                        "application/json; charset=utf-8",
+                    )
+                    # 响应发完后优雅退出当前服务进程，配合 PowerShell 脚本完成覆盖并重启
+                    threading.Timer(0.6, lambda: os._exit(0)).start()
+                except Exception as exc:
+                    UPDATE_STATUS.update(state="error", message="自动安装失败", error=str(exc))
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
             self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
 
     return Handler
@@ -1557,6 +1882,7 @@ def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = T
 
     def _boot_state() -> None:
         try:
+            _cleanup_old_updates()
             if needs_initial_data():
                 INIT_STATUS.update(ready=False, stage="starting", message="首次启动，准备拉取地图数据...", error=None)
                 ensure_initial_data(state)

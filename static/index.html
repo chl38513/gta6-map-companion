@@ -3103,13 +3103,28 @@
         : "";
       const tipHtml = info.hasUpdate
         ? (info.isAndroid
-            ? "下载 APK 后直接点击覆盖安装，已缓存的地图、存档与进度均会保留。"
-            : "下载新版便携压缩包后解压覆盖程序文件，保留原 app/data 与 app/saves 即可继承全部进度。")
+            ? "支持应用内下载并直接拉起系统安装覆盖升级，已缓存的地图、存档与进度均会保留。"
+            : (info.canAutoInstall
+                ? "支持一键下载、自动覆盖程序文件并重启，本地 app/saves 与 app/data 完整保留。"
+                : "下载新版便携压缩包后解压覆盖程序文件，保留原 app/data 与 app/saves 即可继承全部进度。"))
         : "当前已是最新版本，无需下载更新。";
+      const hasAndroidBridge = !!(window.AndroidApp && typeof window.AndroidApp.installApk === "function");
+      const canAuto = !!(info.canAutoInstall && (!info.isAndroid || hasAndroidBridge));
+      const autoBtnText = info.isAndroid
+        ? `🚀 应用内下载并覆盖安装${sizeStr}`
+        : `🚀 一键下载并自动更新${sizeStr}`;
       const dlBtns = (info.hasUpdate && info.downloadUrl)
         ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
-            <a class="sm-btn-xbox" href="${info.mirrorUrl}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">⚡ 国内镜像加速下载 ${info.assetName || ""}${sizeStr}</a>
-            <a class="sm-btn-ps5" href="${info.downloadUrl}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">⬇️ GitHub 原链下载</a>
+            ${canAuto ? `<button class="sm-btn-xbox" id="updAutoBtn" style="width:100%;font-size:13px;">${autoBtnText}</button>` : ""}
+            <div id="updProgWrap" style="display:none;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px;">
+              <div id="updProgMsg" style="font-size:12px;color:#e4e8f2;margin-bottom:6px;">准备下载...</div>
+              <div class="prog-track" style="height:6px;"><div class="prog-fill" id="updProgFill" style="width:0%;transition:width 0.2s;"></div></div>
+              <div id="updProgErr" style="font-size:11.5px;color:#ff7b86;margin-top:6px;display:none;"></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="${canAuto ? "bulk-btn" : "sm-btn-xbox"}" href="${info.mirrorUrl}" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;">⚡ 国内镜像手动下载${canAuto ? "" : " " + (info.assetName || "") + sizeStr}</a>
+              <a class="${canAuto ? "bulk-btn" : "sm-btn-ps5"}" href="${info.downloadUrl}" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;">⬇️ GitHub 原链下载</a>
+            </div>
           </div>`
         : "";
       body.innerHTML = `
@@ -3123,11 +3138,126 @@
           <span style="font-size:11px;color:#9aa0ae;">${tipHtml}</span>
           <a class="text-link" href="${info.releaseUrl}" target="_blank" rel="noopener" style="flex-shrink:0;margin-left:8px;">📄 Release 页</a>
         </div>`;
+
+      if (canAuto && info.hasUpdate) {
+        const autoBtn = document.getElementById("updAutoBtn");
+        if (autoBtn) {
+          autoBtn.onclick = () => startAutoUpdate(info);
+        }
+        // 若后台已在下载或已就绪，打开弹窗时自动续接显示进度
+        try {
+          const sr = await fetch("/api/update/status", { cache: "no-store" });
+          const st = await sr.json();
+          if (st && (st.state === "downloading" || st.state === "verifying" || st.state === "ready")) {
+            renderUpdateProgress(st, info);
+            if (st.state === "downloading" || st.state === "verifying") pollUpdateProgress(info);
+          }
+        } catch {}
+      }
     } catch (err) {
       if (openDialog) {
         body.innerHTML = `<div style="color:#ff7b86;margin-bottom:10px;">检查更新失败：${err.message}</div>
           <a class="text-link" href="https://github.com/chl38513/gta6-map-companion/releases" target="_blank" rel="noopener">手动前往 GitHub Releases 查看</a>`;
       }
+    }
+  }
+
+  let updPollTimer = null;
+  function renderUpdateProgress(st, info) {
+    const wrap = document.getElementById("updProgWrap");
+    const msg = document.getElementById("updProgMsg");
+    const fill = document.getElementById("updProgFill");
+    const err = document.getElementById("updProgErr");
+    const btn = document.getElementById("updAutoBtn");
+    if (!wrap || !msg || !fill) return;
+    wrap.style.display = "block";
+    msg.textContent = st.message || "处理中...";
+    fill.style.width = `${Math.max(0, Math.min(100, Number(st.percent) || 0))}%`;
+    if (st.error) {
+      err.style.display = "block";
+      err.textContent = "失败原因：" + st.error;
+    } else {
+      err.style.display = "none";
+    }
+    if (btn) {
+      if (st.state === "downloading" || st.state === "verifying" || st.state === "applying") {
+        btn.disabled = true;
+        btn.textContent = st.state === "verifying" ? "🔍 正在校验安装包..." : (st.state === "applying" ? "⏳ 正在安装并重启..." : `⏳ 下载中 ${st.percent || 0}%...`);
+      } else if (st.state === "ready") {
+        btn.disabled = false;
+        btn.textContent = info && info.isAndroid ? "📦 立即拉起系统安装界面" : "🔄 立即覆盖安装并重启";
+        btn.onclick = () => triggerApplyUpdate(info);
+      } else if (st.state === "error") {
+        btn.disabled = false;
+        btn.textContent = "↻ 重试一键下载更新";
+        btn.onclick = () => startAutoUpdate(info);
+      }
+    }
+  }
+
+  async function triggerApplyUpdate(info) {
+    const btn = document.getElementById("updAutoBtn");
+    const msg = document.getElementById("updProgMsg");
+    const err = document.getElementById("updProgErr");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ 正在启动安装..."; }
+    try {
+      const r = await fetch("/api/update/apply", { method: "POST" });
+      const res = await r.json();
+      if (!r.ok || !res.ok) throw new Error(res.error || "启动安装失败");
+      if (res.mode === "android_apk") {
+        if (msg) msg.textContent = "📦 已拉起系统安装界面，请点击「更新」完成覆盖安装（数据完整保留）";
+        if (window.AndroidApp && typeof window.AndroidApp.installApk === "function") {
+          window.AndroidApp.installApk(res.filePath);
+        }
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "📦 重新拉起系统安装界面";
+        }
+      } else {
+        if (msg) msg.textContent = "✅ 校验通过！正在自动关闭并覆盖更新，几秒后将自动重新打开新版客户端...";
+        if (btn) btn.textContent = "🔄 正在重启至新版本...";
+      }
+    } catch (e) {
+      if (err) { err.style.display = "block"; err.textContent = "安装失败：" + e.message; }
+      if (btn) { btn.disabled = false; btn.textContent = "↻ 重试安装"; }
+    }
+  }
+
+  async function pollUpdateProgress(info) {
+    if (updPollTimer) { clearTimeout(updPollTimer); updPollTimer = null; }
+    try {
+      const r = await fetch("/api/update/status", { cache: "no-store" });
+      const st = await r.json();
+      renderUpdateProgress(st, info);
+      if (st.state === "downloading" || st.state === "verifying") {
+        updPollTimer = setTimeout(() => pollUpdateProgress(info), 500);
+      } else if (st.state === "ready") {
+        // 下载校验完成后自动触发安装流程
+        await triggerApplyUpdate(info);
+      }
+    } catch {
+      updPollTimer = setTimeout(() => pollUpdateProgress(info), 1200);
+    }
+  }
+
+  async function startAutoUpdate(info) {
+    renderUpdateProgress({ state: "downloading", percent: 1, message: "正在启动后台下载..." }, info);
+    try {
+      const r = await fetch("/api/update/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          downloadUrl: info.downloadUrl,
+          mirrorUrl: info.mirrorUrl,
+          version: info.latestVersion,
+          assetName: info.assetName,
+        }),
+      });
+      const res = await r.json();
+      if (!r.ok || !res.ok) throw new Error(res.error || "启动下载失败");
+      pollUpdateProgress(info);
+    } catch (e) {
+      renderUpdateProgress({ state: "error", percent: 0, message: "启动下载失败", error: e.message }, info);
     }
   }
 

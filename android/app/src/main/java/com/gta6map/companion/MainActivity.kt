@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -21,11 +22,13 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -36,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var lastBackPressedAt: Long = 0L
     private var appLoaded: Boolean = false
+    private var pendingInstallApkPath: String? = null
 
     private val filePickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -105,6 +109,14 @@ class MainActivity : AppCompatActivity() {
                             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         }
                     }
+                }
+
+                @JavascriptInterface
+                fun installApk(apkPath: String): Boolean {
+                    runOnUiThread {
+                        launchApkInstaller(apkPath)
+                    }
+                    return true
                 }
             }, "AndroidApp")
             webChromeClient = object : WebChromeClient() {
@@ -243,6 +255,41 @@ class MainActivity : AppCompatActivity() {
             controller.show(WindowInsetsCompat.Type.systemBars())
             controller.isAppearanceLightStatusBars = false
             controller.isAppearanceLightNavigationBars = false
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val pending = pendingInstallApkPath
+        if (pending != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())) {
+            pendingInstallApkPath = null
+            launchApkInstaller(pending)
+        }
+    }
+
+    private fun launchApkInstaller(apkPath: String) {
+        try {
+            val apkFile = File(apkPath)
+            if (!apkFile.exists()) {
+                Toast.makeText(this, "未找到下载的 APK 文件，请重试", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                pendingInstallApkPath = apkPath
+                Toast.makeText(this, "请开启「允许来自此来源的应用」后返回，将自动弹出安装界面", Toast.LENGTH_LONG).show()
+                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                startActivity(intent)
+                return
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "拉起系统安装器失败：${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
