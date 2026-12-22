@@ -66,6 +66,35 @@ GANG_TO_GAMERSKY: dict[str, int] = {
     "Backroom Weed Front": 915532,
     "Fishing Shacks": 915513,
     "Palmer Fishing Warehouse": 915520,
+    # 以下 23 项来自 save-garage/engine/gangs.py 的 MAP_NAMES（39 个计入 100% 清单的帮派作业点英文地图名），
+    # 与 data/landmarks.json 的 10285「帮派作业点」点位中文名逐一核对确认（均为直译/音译对应关系）。
+    # 例如 MAP_NAMES 的 "Sunrise RV Park" 对应点位 915514「翠鸟帮-日出房车营地」；
+    # "M7 Compound"（engine 提示语 "Nova Auto junkyard"）对应 917857「M7-诺瓦废品场」。
+    "Sunrise RV Park": 915514,
+    "Manatee Motel": 915681,
+    "June Warehouse": 915516,
+    "La Cascara Motel": 915517,
+    "Stash House": 915518,
+    "M7 Compound": 917857,
+    "Weed Grow": 917895,
+    "Watson Bay Safehouse": 917860,
+    "Biker Hideout": 915521,
+    "Hog Stars Garage": 917892,
+    "Illegal Sneaker Trade": 917884,
+    "JanJak's Garage": 915523,
+    "Parlor Apartments": 917871,
+    "Southside Trap House": 917863,
+    "Casa Guardia": 915527,
+    "Saber Shipping Facility": 915528,
+    "Mill Station Radar Base": 917862,
+    "Industrial Weed Grow": 917897,
+    "Slator Towing Inc": 915530,
+    "Ocean Beach Lab": 917891,
+    "Vespucci Mansion": 917888,
+    "Cigar Import Front": 917882,
+    "Carter Mining Boathouse": 917896,
+    # 终极版特典帮派作业点（engine/gangs.py NOT_COUNTED: compoundpttyillegalgoodsstore）
+    "Illegal Goods Store": 915525,
 }
 
 # 银行 / 发薪日贷款 / 珠宝店 / 典当行 / 便利店 / 酒行 / 快餐店 -> 游民地图点位 ID
