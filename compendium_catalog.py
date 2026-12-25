@@ -49,6 +49,143 @@ VEH_CAT_CN: dict[str, str] = {
     "Aircraft": "飞行器",
 }
 
+WARDROBE_CAT_CN: dict[str, str] = {
+    "tops": "上衣",
+    "bottoms": "下装",
+    "shoes": "鞋履",
+    "hats": "帽子",
+    "glasses": "眼镜",
+    "underwear": "内衣",
+    "jewellery": "珠宝配饰",
+    "piercings": "穿孔饰品",
+    "bags": "包袋",
+    "other": "其他服饰",
+}
+
+CN_COLOR_HEX: list[tuple[str, str]] = [
+    ("海军蓝", "#1e3a5f"), ("藏蓝", "#1d3557"), ("天蓝", "#56ccf2"), ("浅蓝", "#7ec8e3"), ("深蓝", "#1d4ed8"), ("宝蓝", "#2563eb"), ("蓝", "#3b82f6"),
+    ("酒红", "#7f1d1d"), ("暗红", "#991b1b"), ("猩红", "#dc2626"), ("玫红", "#ec4899"), ("桃红", "#f43f5e"), ("粉红", "#f472b6"), ("浅粉", "#fbcfe8"), ("粉", "#f472b6"), ("红", "#ef4444"),
+    ("大地绿", "#556b2f"), ("军绿", "#4d5d33"), ("橄榄", "#6b7c32"), ("墨绿", "#14532d"), ("薄荷", "#6ee7b7"), ("翠绿", "#10b981"), ("荧光绿", "#84cc16"), ("浅绿", "#86efac"), ("深绿", "#166534"), ("绿", "#22c55e"),
+    ("金黄", "#eab308"), ("鹅黄", "#fde047"), ("柠檬", "#facc15"), ("土黄", "#ca8a04"), ("米黄", "#e8d8b5"), ("黄", "#facc15"), ("金", "#eab308"),
+    ("深紫", "#581c87"), ("浅紫", "#c084fc"), ("薰衣草", "#a78bfa"), ("紫红", "#a21caf"), ("紫", "#9333ea"),
+    ("青绿", "#14b8a6"), ("蓝绿", "#0d9488"), ("青", "#06b6d4"),
+    ("深橙", "#c2410c"), ("橘", "#fb923c"), ("橙", "#f97316"), ("珊瑚", "#fb7185"),
+    ("深棕", "#5c3a21"), ("浅棕", "#a47551"), ("咖啡", "#6f4e37"), ("卡其", "#c3b091"), ("驼色", "#c19a6b"), ("沙色", "#d6c29f"), ("米白", "#f3ead8"), ("米色", "#e6d8b9"), ("棕", "#8b5a2b"), ("褐", "#7c4a2d"),
+    ("暗灰", "#4b5563"), ("深灰", "#374151"), ("浅灰", "#cbd5e1"), ("炭黑", "#27272a"), ("银", "#cbd5e1"), ("灰", "#9ca3af"),
+    ("纯白", "#f8fafc"), ("象牙", "#fefce8"), ("白", "#f1f5f9"),
+    ("纯黑", "#18181b"), ("黑", "#1f2937"),
+    ("豹纹", "#c68b3e"), ("迷彩", "#5a6b47"), ("牛仔", "#466a8f"), ("彩虹", "#ec4899"), ("透明", "#94a3b8"),
+]
+
+_WARDROBE_HAVE_CACHE: dict[str, tuple[float, set[str], set[str]]] = {}
+
+
+def _parse_cn_garment_colors(cn_name: str) -> tuple[str, str, list[str]]:
+    """拆出款式名与括号配色，并解析最多 2 个色块十六进制值。"""
+    m = re.search(r"\s*[（(]([^()（）]+)[)）]\s*$", cn_name)
+    if not m:
+        return cn_name.strip(), "", []
+    base = cn_name[: m.start()].strip() or cn_name.strip()
+    color_txt = m.group(1).strip()
+    parts = [p.strip() for p in re.split(r"[&/、与和\+]+", color_txt) if p.strip()]
+    swatches: list[str] = []
+    for part in parts[:2]:
+        for kw, hx in CN_COLOR_HEX:
+            if kw in part:
+                if hx not in swatches:
+                    swatches.append(hx)
+                break
+    if not swatches:
+        for kw, hx in CN_COLOR_HEX:
+            if kw in color_txt:
+                swatches.append(hx)
+                if len(swatches) >= 2:
+                    break
+    return base, color_txt, swatches
+
+
+def _clean_story_note_cn(sn: str) -> str:
+    s = re.sub(r"\s*\(issue #\d+\)", "", sn).strip()
+    s = re.sub(r";\s*the mission asks.*?stops\.?", "（任务内限定购买，错过无法再买）", s)
+    s = s.replace("Given early in Chapter ", "第").replace("Given in Chapter ", "第")
+    s = re.sub(r"Chapter\s*(\d+)", r"第\1章", s)
+    s = s.replace("Sold at the ", "仅售于 ").replace("Sold at ", "仅售于 ")
+    s = s.replace(", and nowhere else", "，其他店铺不售")
+    s = s.replace("after ", "完成 ").replace(" and before ", " 后至 ")
+    return s
+
+
+def _resolve_wardrobe_source(item: dict[str, Any], cn_name: str) -> tuple[str, str, list[int], str]:
+    """返回 (sourceKind, sourceText, shopCatIds, shopBtnLabel)。"""
+    tags = set(item.get("tg") or [])
+    cat = str(item.get("cat") or "other")
+    if "watch" in tags:
+        return "watch", "奢侈手表 · 帮派作业点 / 特定隐藏点拾取", [10285, 10304], "帮派/造型点"
+    if "story" in tags or item.get("sn"):
+        sn = _clean_story_note_cn(str(item.get("sn") or "").strip())
+        txt = f"剧情/任务限定：{sn}" if sn else "主线或支线剧情自动解锁"
+        return "story", txt, [10358, 10359], "任务点"
+    if item.get("shop"):
+        shop_s = str(item.get("shop")).strip()
+        return "shop", f"门店：{shop_s}", [10337, 10338, 10339, 10342], "服装店"
+    if cat == "shoes":
+        return "normal", "鞋类服装店购买 / 探索获取", [10342], "鞋类店"
+    if any(k in cn_name for k in ("球衣", "运动", "跑鞋", "瑜伽", "健身", "篮球", "足球", "训练")):
+        return "normal", "运动装店购买 / 探索获取", [10338], "运动装店"
+    if any(k in cn_name for k in ("西装", "西服", "礼服", "领带", "衬衫", "正装", "燕尾")):
+        return "normal", "正装店购买 / 探索获取", [10339], "正装店"
+    if any(k in cn_name for k in ("泳衣", "泳裤", "比基尼", "沙滩", "冲浪", "纪念", "夏威夷", "度假")):
+        return "normal", "纪念品与泳装店购买", [10340], "泳装/纪念店"
+    if any(k in cn_name for k in ("复古", "怀旧", "做旧", "二手", "褪色")):
+        return "normal", "旧货店 / 街头探索获取", [10341, 10304], "旧货/造型"
+    if cat in ("jewellery", "piercings"):
+        return "normal", "珠宝配饰 / 服装店与造型点获取", [10337, 10339, 10304], "服装/造型"
+    return "normal", "服装店购买 / 地图造型点拾取", [10337, 10304], "服装/造型"
+
+
+def _read_owned_wardrobe_ids_fallback(rep: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """优先读取 save_report.json 中的 ownedIds；若为旧报告则按需只读解析当前存档槽位。"""
+    wd = rep.get("wardrobe") or {}
+    lu_list = (wd.get("lucia") or {}).get("ownedIds")
+    ja_list = (wd.get("jason") or {}).get("ownedIds")
+    if isinstance(lu_list, list) and isinstance(ja_list, list):
+        return {str(x).lower() for x in lu_list}, {str(x).lower() for x in ja_list}
+
+    sp_str = str(rep.get("savePath") or "").strip()
+    if not sp_str:
+        return set(), set()
+    sp = Path(sp_str)
+    if not sp.exists():
+        return set(), set()
+    try:
+        mtime = sp.stat().st_mtime
+        cached = _WARDROBE_HAVE_CACHE.get(sp_str)
+        if cached and cached[0] == mtime:
+            return cached[1], cached[2]
+        import wardrobecheck
+        import xboxsave
+        raw = sp.read_bytes()
+        if raw[:4] == b"JSAV":
+            jsav = raw
+        else:
+            det = xboxsave.detect(raw)
+            if det.get("format") == "slayer":
+                raw = xboxsave.unwrap_slayer(raw)
+            keys_p = DATA_DIR.parent / "saves" / "keys.json"
+            if not keys_p.exists():
+                keys_p = BASE_DIR / "saves" / "keys.json"
+            if not keys_p.exists():
+                return set(), set()
+            keys = xboxsave.parse_keys(keys_p.read_bytes())
+            jsav, _ = xboxsave.decode(raw, keys)
+        have = wardrobecheck._have(jsav) or {}
+        lu_set = {f"{int(i):08x}" for i in (have.get("lucia") or set())}
+        ja_set = {f"{int(i):08x}" for i in (have.get("jason") or set())}
+        _WARDROBE_HAVE_CACHE[sp_str] = (mtime, lu_set, ja_set)
+        return lu_set, ja_set
+    except Exception:
+        return set(), set()
+
 
 def _classify_weapon(name: str, label: str, is_std: bool) -> str:
     s = f"{name} {label}".lower()
@@ -182,6 +319,7 @@ def _load_save_discovered() -> tuple[dict[str, dict[str, int]], dict[str, Any]]:
         "platform": rep.get("platform") or "",
         "legacyVehNames": {str(x).lower() for x in ((rep.get("vehicles") or {}).get("discoveredNames") or [])},
         "legacyWpnNames": {str(x).lower() for x in ((rep.get("weapons") or {}).get("discoveredNames") or [])},
+        "rawReport": rep,
     }
     return out, meta
 
@@ -313,6 +451,68 @@ def build_compendium_payload() -> dict[str, Any]:
         studied = sum(1 for x in lst if x["state"] == "studied")
         return {"total": len(lst), "discovered": done, "studied": studied}
 
+    # 4. 服装图鉴（代码已保留，入口暂隐藏不开放；开启时改为 True 即可恢复）
+    INCLUDE_WARDROBE = False
+    wardrobe: list[dict[str, Any]] = []
+    if INCLUDE_WARDROBE:
+        try:
+            import garmentnames_i18n
+            import itemcatalog
+
+            zh_names = garmentnames_i18n.names("zh-CN") or {}
+            en_names = garmentnames_i18n.names("en") or {} if hasattr(garmentnames_i18n, "names") else {}
+            lu_owned, ja_owned = _read_owned_wardrobe_ids_fallback(save_meta.get("rawReport") or {})
+            for it in itemcatalog.ITEMS:
+                if it.get("k") != "clothing":
+                    continue
+                iid = str(it.get("id") or "").lower()
+                if not iid:
+                    continue
+                char_code = str(it.get("c") or "L").upper()
+                raw_cat = str(it.get("cat") or "other")
+                cat_cn = WARDROBE_CAT_CN.get(raw_cat, "其他服饰")
+                cn_full = str(zh_names.get(iid) or en_names.get(iid) or it.get("n") or iid)
+                en_full = str(en_names.get(iid) or it.get("n") or "")
+                base_name, color_txt, swatches = _parse_cn_garment_colors(cn_full)
+                tags = set(it.get("tg") or [])
+                owned = (iid in lu_owned) if char_code == "L" else (iid in ja_owned)
+                is_normal = bool(owned or (tags & {"game", "story", "watch"}))
+                src_kind, src_txt, shop_cats, shop_lbl = _resolve_wardrobe_source(it, cn_full)
+                wardrobe.append({
+                    "id": iid,
+                    "name": cn_full,
+                    "baseName": base_name,
+                    "colorText": color_txt,
+                    "swatches": swatches,
+                    "enName": en_full,
+                    "char": char_code,
+                    "cat": cat_cn,
+                    "rawCat": raw_cat,
+                    "tier": "normal" if is_normal else "extra",
+                    "sourceKind": src_kind,
+                    "source": src_txt,
+                    "shopCats": shop_cats,
+                    "shopLabel": shop_lbl,
+                    "state": "discovered" if owned else "none",
+                })
+            wardrobe.sort(key=lambda x: (0 if x["state"] != "none" else 1, 0 if x["tier"] == "normal" else 1, x["cat"], x["name"]))
+        except Exception:
+            wardrobe = []
+
+    wd_normal = [x for x in wardrobe if x["tier"] == "normal"]
+    wd_lu = [x for x in wd_normal if x["char"] == "L"]
+    wd_ja = [x for x in wd_normal if x["char"] == "J"]
+    wd_summary = {
+        "total": len(wardrobe),
+        "discovered": sum(1 for x in wardrobe if x["state"] != "none"),
+        "normalTotal": len(wd_normal),
+        "normalDiscovered": sum(1 for x in wd_normal if x["state"] != "none"),
+        "luciaTotal": len(wd_lu),
+        "luciaDiscovered": sum(1 for x in wd_lu if x["state"] != "none"),
+        "jasonTotal": len(wd_ja),
+        "jasonDiscovered": sum(1 for x in wd_ja if x["state"] != "none"),
+    }
+
     return {
         "ok": True,
         "save": {
@@ -325,8 +525,10 @@ def build_compendium_payload() -> dict[str, Any]:
             "vehicles": _sum(vehicles),
             "weapons": _sum(weapons),
             "animals": _sum(animals),
+            "wardrobe": wd_summary,
         },
         "vehicles": vehicles,
         "weapons": weapons,
         "animals": animals,
+        "wardrobe": wardrobe,
     }

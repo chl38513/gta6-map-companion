@@ -133,7 +133,7 @@
   }
   #sidebar.collapsed { transform: translate3d(calc(-100% - 16px), 0, 0); }
   #collapseBtn {
-    position: absolute; top: 18px; right: -44px;
+    position: absolute; top: 30px; left: 340px; z-index: 21;
     width: 44px; height: 32px;
     background: var(--glass-bg); color: var(--text);
     backdrop-filter: blur(14px);
@@ -141,11 +141,14 @@
     border-radius: 0 10px 10px 0; font-size: 11.5px; font-weight: 600; cursor: pointer;
     display: flex; align-items: center; justify-content: center; gap: 2px;
     box-shadow: 6px 4px 18px rgba(0,0,0,0.28);
+    transition: left 0.26s var(--ease-out), width 0.2s var(--ease-out), background 0.15s ease, color 0.15s ease;
   }
-  #sidebar.collapsed #collapseBtn {
-    right: -64px; width: 52px; border-left: 1px solid var(--glass-border); border-radius: 10px;
+  #sidebar.collapsed + #collapseBtn {
+    left: 12px; width: 52px; border-left: 1px solid var(--glass-border); border-radius: 10px;
   }
-  #collapseBtn:hover { background: var(--card-2); color: var(--gold); }
+  @media (hover: hover) and (pointer: fine) {
+    #collapseBtn:hover { background: var(--card-2); color: var(--gold); }
+  }
 
   .brand {
     padding: 14px 14px 11px;
@@ -177,19 +180,19 @@
     background: var(--active-bg); color: var(--gold);
     box-shadow: inset 0 0 0 1px var(--active-border);
   }
-  /* 顶部总进度与奖杯仪表卡 */
+  /* 顶部总进度与奖杯仪表卡（紧凑版） */
   .brand-dash {
-    margin-top: 10px; padding: 9px 10px;
+    margin-top: 7px; padding: 6px 8px;
     background: var(--surface-sub); border: 1px solid var(--border);
-    border-radius: 12px; text-align: left;
+    border-radius: 10px; text-align: left;
   }
   .brand-sub {
-    font-size: 12px; color: var(--muted);
+    font-size: 11.5px; color: var(--muted);
     display: flex; justify-content: space-between; align-items: baseline;
   }
   .overall-prog { text-align: left; }
   .prog-track {
-    width: 100%; height: 6px; background: rgba(128,138,160,0.16);
+    width: 100%; height: 5px; background: rgba(128,138,160,0.16);
     border-radius: 999px; overflow: hidden;
   }
   .prog-fill {
@@ -199,45 +202,61 @@
   }
   .prog-track.thin { height: 3px; border: none; margin: -4px 0 8px; background: rgba(128,138,160,0.14); }
 
-  .panel-sec { padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .panel-sec { padding: 7px 12px 8px; border-bottom: 1px solid rgba(255,255,255,0.07); }
   .sec-row {
     display: flex; align-items: center; justify-content: space-between;
-    font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 8px;
+    font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 5px;
   }
   .text-link {
-    font-size: 12px; color: var(--gold); background: none; border: none;
+    font-size: 11.5px; color: var(--gold); background: none; border: none;
     cursor: pointer; font-weight: 500;
   }
   .text-link:hover { text-decoration: underline; }
   .text-link.muted { color: var(--muted); }
   .text-link.muted:hover { color: #fff; }
+  .brand-meta-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 6px; font-size: 11px; color: var(--muted); gap: 6px;
+  }
+  .brand-meta-acts { display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0; }
+  .brand-meta-acts .text-link { font-size: 11px; display: inline-flex; align-items: center; gap: 3px; padding: 0; white-space: nowrap; }
+  .brand-meta-acts .text-link:disabled { opacity: 0.6; cursor: wait; }
 
   /* 标点完成状态分段条（现代胶囊式） */
   .seg-bar {
     display: grid; grid-template-columns: 1fr 1fr 1fr;
     background: var(--surface-sub); border: 1px solid var(--border);
-    border-radius: 9px; padding: 3px; gap: 3px;
+    border-radius: 8px; padding: 2px; gap: 2px;
   }
   .seg-btn {
     background: transparent; color: var(--muted); border: none;
-    padding: 5px 4px; font-size: 12px; font-weight: 500; border-radius: 6px; cursor: pointer;
+    padding: 4px 4px; font-size: 11.5px; font-weight: 500; border-radius: 6px; cursor: pointer;
   }
-  .seg-btn:hover { color: var(--text-strong); }
+  @media (hover: hover) and (pointer: fine) {
+    .seg-btn:hover { color: var(--text-strong); }
+  }
   .seg-btn.active {
     background: var(--active-bg); color: var(--gold); font-weight: 700;
     box-shadow: inset 0 0 0 1px var(--active-border);
   }
 
-  /* 选中全部 / 清除选中 */
+  /* 选中全部 / 清除选中 & 紧凑 2 行 3 列工具网格 */
   .bulk-row {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px;
+  }
+  .bulk-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px;
   }
   .bulk-btn {
     background: var(--card); color: var(--text); border: 1px solid var(--border);
-    border-radius: 8px; padding: 6.5px 7px; font-size: 12px; font-weight: 500; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    border-radius: 7px; padding: 5px 4px; font-size: 11.5px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    white-space: nowrap; min-width: 0;
   }
-  .bulk-btn:hover { background: var(--card-2); border-color: var(--active-border); color: var(--text-strong); }
+  .bulk-grid .bulk-btn { padding: 5px 4px; font-size: 11.5px; }
+  @media (hover: hover) and (pointer: fine) {
+    .bulk-btn:hover { background: var(--card-2); border-color: var(--active-border); color: var(--text-strong); }
+  }
 
   /* 分类网格滚动区 */
   #catalogScroll { flex: 1; overflow-y: auto; padding: 8px 14px 18px; }
@@ -358,14 +377,19 @@
     font-size: 18px; font-weight: 700; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
   }
-  .zoom-btn:hover { background: var(--active-bg); color: var(--gold); }
-  .zoom-btn:active { transform: scale(0.92); }
+  @media (hover: hover) and (pointer: fine) {
+    .zoom-btn:hover { background: var(--active-bg); color: var(--gold); }
+  }
+  .zoom-btn:active { transform: scale(0.92); background: var(--active-bg); color: var(--gold); }
   .zoom-btn.sub {
     background: transparent; color: var(--muted);
     border: none; border-top: 1px solid var(--border); border-radius: 0 0 10px 10px;
     font-size: 11px; font-weight: 700; padding-top: 2px;
   }
-  .zoom-btn.sub:hover { background: var(--active-bg); color: var(--gold); border-radius: 10px; }
+  @media (hover: hover) and (pointer: fine) {
+    .zoom-btn.sub:hover { background: var(--active-bg); color: var(--gold); border-radius: 10px; }
+  }
+  .zoom-btn.sub:active { background: var(--active-bg); color: var(--gold); border-radius: 10px; }
 
   /* 现代毛玻璃标点详情弹窗 */
   #detailPopup {
@@ -391,7 +415,9 @@
     border-radius: 7px; padding: 4px 9px; font-size: 12px; cursor: pointer; text-decoration: none;
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   }
-  .dp-mini-btn:hover { background: var(--card-2); color: var(--text-strong); border-color: var(--glass-border); }
+  @media (hover: hover) and (pointer: fine) {
+    .dp-mini-btn:hover { background: var(--card-2); color: var(--text-strong); border-color: var(--glass-border); }
+  }
   .dp-close {
     background: none; border: none; color: var(--muted); font-size: 16px; cursor: pointer;
     width: 28px; height: 28px; border-radius: 8px;
@@ -409,6 +435,96 @@
   .dp-guides {
     margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border);
     display: flex; flex-direction: column; gap: 6px;
+  }
+  .dp-media {
+    margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .dp-media-lbl {
+    font-size: 11px; font-weight: 700; color: var(--muted);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .dp-media-strip {
+    display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px;
+  }
+  .dp-thumb {
+    width: 112px; height: 68px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+    border: 1px solid var(--border); cursor: zoom-in; background: var(--surface-sub);
+    transition: transform 0.16s var(--ease-spring), border-color 0.14s ease;
+  }
+  .dp-thumb:hover { transform: scale(1.04); border-color: var(--gold); }
+  .dp-media-skel {
+    height: 68px; border-radius: 8px; background: var(--card); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center; font-size: 11.5px; color: var(--muted);
+  }
+  #imgLightbox {
+    position: absolute; inset: 0; z-index: 65;
+    background: rgba(6, 8, 13, 0.88); backdrop-filter: blur(10px);
+    display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px;
+  }
+  @keyframes lbImgIn {
+    from { opacity: 0; transform: scale(0.86) translate3d(0, 12px, 0); }
+    to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+  }
+  @keyframes lbImgOut {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(0.9); }
+  }
+  #imgLightbox.is-entering { animation: modalBgIn 0.18s ease forwards; }
+  #imgLightbox.is-closing { animation: modalBgOut 0.16s ease forwards; pointer-events: none; }
+  #imgLightbox.is-entering .lb-stage { animation: lbImgIn 0.24s var(--ease-out) forwards; }
+  #imgLightbox.is-closing .lb-stage { animation: lbImgOut 0.15s ease forwards; }
+  #imgLightbox.is-entering .lb-bar { animation: subViewFade 0.22s var(--ease-out) forwards; }
+  #imgLightbox.is-closing .lb-bar { animation: modalBgOut 0.14s ease forwards; }
+  .lb-stage {
+    position: relative; max-width: 92vw; max-height: 82vh;
+    display: flex; align-items: center; justify-content: center;
+    transform-origin: center center;
+  }
+  #lbImg {
+    max-width: 90vw; max-height: 80vh; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.18); box-shadow: 0 24px 64px rgba(0,0,0,0.75);
+    object-fit: contain; background: #0b0d12; transition: opacity 0.16s ease;
+  }
+  .lb-bar {
+    margin-top: 12px; display: flex; align-items: center; gap: 10px;
+    background: var(--glass-strong); border: 1px solid var(--glass-border);
+    border-radius: 999px; padding: 5px 12px; font-size: 12px; color: var(--text-strong);
+  }
+  .cp-wdr-box {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; height: 100%;
+  }
+  .cp-wdr-sil {
+    width: 44px; height: 44px; border-radius: 13px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+  }
+  .cp-swatch-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
+    background: rgba(12, 14, 20, 0.72); color: #e5e9f4; border: 1px solid rgba(255,255,255,0.12);
+    max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .cp-swatch-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.55);
+  }
+  .cp-char-badge {
+    position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 700;
+    padding: 2px 6px; border-radius: 5px; backdrop-filter: blur(6px);
+  }
+  .cp-char-badge.L { background: rgba(236, 72, 153, 0.85); color: #fff; }
+  .cp-char-badge.J { background: rgba(14, 165, 233, 0.85); color: #fff; }
+  .cp-src-txt {
+    font-size: 10.5px; color: var(--muted); margin-top: 4px; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .cp-src-txt.special { color: var(--gold); }
+  .cp-wdr-bar {
+    display: none; align-items: center; gap: 6px; flex-wrap: wrap;
+    width: 100%; padding-top: 4px; border-top: 1px solid var(--border);
   }
   .dp-guides-lbl {
     font-size: 11px; font-weight: 700; color: var(--muted);
@@ -445,7 +561,7 @@
 
   /* 侧边栏顶部奖杯摘要条 */
   .trophy-strip {
-    margin-top: 8px; padding: 6px 9px; border-radius: 8px;
+    margin-top: 5px; padding: 4px 8px; border-radius: 7px;
     background: var(--card); border: 1px solid var(--border);
     display: flex; align-items: center; justify-content: space-between;
     font-size: 11px; color: var(--text); cursor: pointer;
@@ -456,7 +572,7 @@
 
   /* 存档档案多标签弹窗 */
   #saveModal {
-    position: absolute; inset: 0; z-index: 28;
+    position: absolute; inset: 0; z-index: 32;
     background: rgba(8, 10, 15, 0.68); backdrop-filter: blur(8px);
     display: none; align-items: center; justify-content: center;
   }
@@ -660,11 +776,16 @@
 
   /* 移动端 / Android App 竖屏与横屏自适应布局 */
   @media (max-width: 768px), (max-height: 520px) {
-    #sidebar { width: 72vw; max-width: 264px; }
+    #sidebar { width: 72vw; max-width: 264px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    #sidebar .brand, #sidebar .panel-sec { flex-shrink: 0; }
+    #sidebar #catalogScroll { overflow-y: visible; flex: none; padding: 8px 10px 18px; }
     #sidebar.collapsed { transform: translateX(-100%); }
-    #collapseBtn { top: 88px; right: -44px; width: 44px; height: 38px; font-size: 12px; }
-    .brand { padding: 12px 12px 9px; }
-    .panel-sec { padding: 8px 12px; }
+    #collapseBtn { top: 112px; left: min(72vw, 264px); width: 44px; height: 36px; font-size: 11px; }
+    #sidebar.collapsed + #collapseBtn { left: 0; width: 48px; border-left: none; border-radius: 0 10px 10px 0; }
+    .brand { padding: 10px 11px 7px; }
+    .panel-sec { padding: 6px 10px 7px; }
+    .bulk-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .bulk-grid .bulk-btn { flex-direction: column; gap: 2px; padding: 5px 2px; font-size: 10.5px; }
     body.sidebar-open #bottomBarWrap { left: 50%; }
     #bottomBarWrap {
       bottom: max(10px, env(safe-area-inset-bottom));
@@ -911,14 +1032,13 @@
     }
   }
   @media (max-height: 520px) and (orientation: landscape) {
-    #collapseBtn { display: none !important; }
-    #landCatBtn {
-      display: inline-flex; align-items: center; justify-content: center;
-      position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
-      z-index: 18; background: rgba(24, 26, 32, 0.92); color: var(--gold);
-      border: 1px solid rgba(240,192,90,0.45); border-radius: 8px;
-      padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    #landCatBtn { display: none !important; }
+    #collapseBtn {
+      display: flex !important; top: max(48px, env(safe-area-inset-top));
+      left: min(232px, 34vw); width: 44px; height: 34px; font-size: 11px;
+    }
+    #sidebar.collapsed + #collapseBtn {
+      left: max(0px, env(safe-area-inset-left)); width: 48px; border-left: none; border-radius: 0 10px 10px 0;
     }
     body.sidebar-open #landCatBtn { display: none; }
     #sidebar {
@@ -927,7 +1047,6 @@
     }
     #sidebar .brand, #sidebar .panel-sec { flex-shrink: 0; }
     #sidebar #catalogScroll { overflow-y: visible; flex: none; padding: 8px 10px 14px; }
-    #collapseBtn { top: 38px; height: 30px; }
     .brand { padding: 7px 10px 6px; }
     .brand-logo { font-size: 13px; margin-bottom: 3px; }
     .trophy-strip { margin-top: 4px; padding: 4px 7px; font-size: 10.5px; }
@@ -1053,18 +1172,12 @@
       transition: opacity 0.24s var(--ease-out);
     }
     body.sidebar-open #sidebarBackdrop { opacity: 1; pointer-events: auto; }
-    #mobileSidebarClose {
-      display: inline-flex; align-items: center; justify-content: center;
-      position: absolute; top: 8px; right: 8px; z-index: 2;
-      background: rgba(255,255,255,0.08); color: #e2e6ef;
-      border: 1px solid rgba(255,255,255,0.16); border-radius: 6px;
-      padding: 3px 8px; font-size: 12px; cursor: pointer;
-    }
+    #mobileSidebarClose { display: none !important; }
     .brand { position: relative; }
   }
   @media (max-width: 768px) and (orientation: portrait) {
     #bottomBarWrap { display: none !important; }
-    #collapseBtn { display: none !important; }
+    #collapseBtn { display: flex !important; }
     #hud { top: calc(max(10px, env(safe-area-inset-top)) + 50px); right: 10px; }
     #mobileTopBar {
       position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
@@ -1096,9 +1209,9 @@
       box-shadow: 0 14px 36px rgba(0,0,0,0.65);
     }
     #mobileNavBar {
-      position: absolute; left: 0; right: 0; bottom: 0; z-index: 18;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 44;
       display: grid; grid-template-columns: repeat(3, 1fr);
-      background: rgba(20, 22, 28, 0.97); border-top: 1px solid rgba(255,255,255,0.1);
+      background: rgba(20, 22, 28, 0.98); border-top: 1px solid rgba(255,255,255,0.12);
       padding: 5px 4px max(6px, env(safe-area-inset-bottom));
       box-shadow: 0 -4px 18px rgba(0,0,0,0.45);
     }
@@ -1108,9 +1221,39 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 2px; padding: 4px 2px; border-radius: 8px;
     }
+    .mnav-btn.active { color: var(--gold); background: var(--active-bg); }
     .mnav-btn:active { background: rgba(255,255,255,0.08); }
     .mnav-ico { font-size: 17px; line-height: 1.1; }
     .mnav-txt { font-size: 11px; font-weight: 600; white-space: nowrap; }
+    #saveModal, #compendiumModal {
+      bottom: 0; height: 100dvh; backdrop-filter: none; -webkit-backdrop-filter: none;
+      background: rgba(8, 10, 15, 0.80);
+      padding-bottom: calc(58px + env(safe-area-inset-bottom));
+      align-items: center;
+    }
+    .sm-card {
+      width: 96vw;
+      height: calc(100dvh - 76px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+      max-height: none;
+    }
+    .cp-card-wrap {
+      width: 96vw;
+      height: calc(100dvh - 76px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+      backdrop-filter: none; -webkit-backdrop-filter: none;
+      background: rgba(20, 23, 31, 0.98);
+    }
+    #guideDrawer {
+      bottom: calc(64px + env(safe-area-inset-bottom)) !important;
+      max-height: calc(100dvh - 128px - env(safe-area-inset-bottom) - env(safe-area-inset-top)) !important;
+    }
+    .mtb-fs-btn {
+      background: rgba(255,255,255,0.07); color: #dce2ee;
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+      width: 32px; height: 32px; flex-shrink: 0;
+      display: none; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .mtb-fs-btn.active { color: var(--gold); border-color: var(--active-border); background: var(--active-bg); }
+  /* 手机竖屏：去掉原重复规则，统一走上方 dvh 尺寸 */
     #mobileMoreMenu {
       position: absolute; right: 10px; bottom: calc(58px + env(safe-area-inset-bottom));
       z-index: 26; width: 176px;
@@ -1125,7 +1268,7 @@
     .mmore-item:active { background: rgba(255,255,255,0.09); }
     .zoom-controls { bottom: calc(74px + env(safe-area-inset-bottom)); right: 10px; }
     #detailPopup { bottom: calc(66px + env(safe-area-inset-bottom)); }
-    .cp-card-wrap { width: 96vw; height: 92vh; }
+    .cp-card-wrap { width: 96vw; }
     .cp-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .cp-img-box { height: 86px; }
   }
@@ -1428,6 +1571,7 @@
   #miniMapBar, #miniRoutePill, #miniIconOverlay { display: none; }
 
   body.minimap-mode #sidebar,
+  body.minimap-mode #collapseBtn,
   body.minimap-mode #bottomBarWrap,
   body.minimap-mode #guideDrawer,
   body.minimap-mode #detailPopup,
@@ -1485,6 +1629,7 @@
 
   /* 极简悬浮小图标模式（无边框小圆徽章，原生壳或浏览器均带平滑缩放动效） */
   body.icon-mode #sidebar,
+  body.icon-mode #collapseBtn,
   body.icon-mode #bottomBarWrap,
   body.icon-mode #guideDrawer,
   body.icon-mode #detailPopup,
@@ -1629,6 +1774,107 @@
   .gd-badge.ch-ok { background: rgba(69, 223, 151, 0.14); color: var(--green); }
   @media (max-width: 620px) { .ch-stepper { grid-template-columns: repeat(3, 1fr); } }
 
+  /* ============ 绝版车 / 车库深度体检看板 ============ */
+  .ga-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+  .ga-kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 10px; text-align: center;
+  }
+  .ga-kpi.warn { border-color: rgba(255, 92, 108, 0.45); background: rgba(255, 92, 108, 0.06); }
+  .ga-kpi.gold { border-color: var(--active-border); background: var(--active-bg); }
+  .ga-kpi-num { font-size: 17px; font-weight: 800; color: var(--text-strong); }
+  .ga-kpi.warn .ga-kpi-num { color: #ff8590; }
+  .ga-kpi.gold .ga-kpi-num { color: var(--gold); }
+  .ga-kpi-lbl { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .ga-plate {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 1px 6px; border-radius: 4px;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.8px;
+    background: linear-gradient(180deg, #f8fafc 0%, #dbe3ef 100%);
+    color: #16243d; border: 1px solid #94a3b8;
+    box-shadow: inset 0 1px 0 #ffffff;
+  }
+  .ga-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+    margin: 2px 4px 2px 0;
+  }
+  .ga-pill.rare { background: var(--active-bg); color: var(--gold); border: 1px solid var(--active-border); }
+  .ga-pill.cham { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.4); }
+  .ga-pill.perf { background: rgba(75, 227, 255, 0.13); color: #67e8f9; border: 1px solid rgba(75, 227, 255, 0.3); }
+  .ga-pill.risk { background: rgba(255, 92, 108, 0.16); color: #ff8590; border: 1px solid rgba(255, 92, 108, 0.38); }
+  .ga-pill.safe { background: rgba(69, 223, 151, 0.15); color: var(--green); border: 1px solid rgba(69, 223, 151, 0.35); }
+  .ga-props { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin-top: 6px; }
+  .ga-prop {
+    background: var(--surface-sub); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 9px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px;
+    color: inherit; font-family: inherit; text-align: left; transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s var(--ease-spring);
+  }
+  .ga-prop.free { border-color: rgba(69, 223, 151, 0.48); background: rgba(69, 223, 151, 0.07); }
+  .ga-prop.clickable { cursor: pointer; width: 100%; }
+  .ga-prop.clickable:hover { border-color: var(--active-border); background: var(--active-bg); transform: translateY(-1px); }
+  .ga-prop.clickable:active { transform: scale(0.975); }
+  .ga-prop.unowned { opacity: 0.92; border-style: dashed; }
+  .ga-prop-meta { display: flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 11px; }
+  .ga-loc-link {
+    background: none; border: none; padding: 0; margin: 0; font: inherit;
+    color: var(--accent, #67e8f9); cursor: pointer; display: inline-flex; align-items: center; gap: 3px;
+    text-decoration: underline; text-decoration-color: rgba(103, 232, 249, 0.35); text-underline-offset: 2px;
+  }
+  .ga-loc-link:hover { color: var(--gold); text-decoration-color: var(--gold); }
+  .ga-unowned-wrap { margin-top: 8px; }
+  .ga-unowned-toggle {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--surface-sub); border: 1px dashed var(--border); border-radius: 8px;
+    padding: 7px 10px; font-size: 11.5px; color: var(--muted); cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  .ga-unowned-toggle:hover { border-color: var(--active-border); color: var(--text-strong); }
+  .ga-tag-mini {
+    font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px;
+    background: var(--card); border: 1px solid var(--border); color: var(--muted); flex-shrink: 0;
+  }
+  .ga-tag-mini.buy { color: var(--green); border-color: rgba(69, 223, 151, 0.38); background: rgba(69, 223, 151, 0.08); }
+  .sm-row.ga-rare-card { border-color: var(--active-border); background: linear-gradient(135deg, var(--active-bg), var(--card)); }
+
+  /* 昼夜 / 时段 / 特殊条件快筛标签 & 详情徽标 & 撤销按键 */
+  .cond-bar {
+    display: flex; flex-wrap: nowrap; gap: 4px; margin-top: 6px;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .cond-bar::-webkit-scrollbar { display: none; }
+  .cond-chip {
+    display: inline-flex; align-items: center; justify-content: center; gap: 2px; flex: 1 0 auto;
+    padding: 3px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+    background: var(--surface-sub); color: var(--muted); border: 1px solid var(--border);
+    cursor: pointer; transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s var(--ease-spring);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .cond-chip:hover { color: var(--text-strong); border-color: var(--active-border); }
+  }
+  .cond-chip:active { transform: scale(0.95); }
+  .cond-chip.active { color: #0b1220; background: var(--gold); border-color: var(--gold); }
+  .cond-chip.c-night.active { background: #8b5cf6; border-color: #8b5cf6; color: #fff; }
+  .cond-chip.c-day.active { background: #f59e0b; border-color: #f59e0b; color: #111827; }
+  .cond-chip.c-limited.active { background: #f43f5e; border-color: #f43f5e; color: #fff; }
+  .cond-chip.c-tool.active { background: #06b6d4; border-color: #06b6d4; color: #082f49; }
+  .cond-chip.c-phone.active { background: #10b981; border-color: #10b981; color: #052e16; }
+  .cond-chip.c-chapter.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+  .dp-conds { display: none; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+  .dp-cond-pill {
+    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--surface-sub); color: var(--text-strong);
+  }
+  .dp-cond-pill.night { border-color: rgba(139, 92, 246, 0.5); background: rgba(139, 92, 246, 0.16); color: #c4b5fd; }
+  .dp-cond-pill.day { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.15); color: #fcd34d; }
+  .dp-cond-pill.limited { border-color: rgba(244, 63, 94, 0.5); background: rgba(244, 63, 94, 0.15); color: #fda4af; }
+  .dp-cond-pill.tool { border-color: rgba(6, 182, 212, 0.5); background: rgba(6, 182, 212, 0.14); color: #67e8f9; }
+  .dp-cond-pill.phone { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
+  .dp-cond-pill.chapter { border-color: rgba(59, 130, 246, 0.5); background: rgba(59, 130, 246, 0.14); color: #93c5fd; }
+  #undoActionBtn:disabled { opacity: 0.42; cursor: not-allowed; }
+  @media (max-width: 680px) { .ga-kpis { grid-template-columns: repeat(2, 1fr); } }
+
   @media (max-width: 768px), (hover: none) {
     .kbd-hint, #shortcutHelpBtn, .desktop-only-btn { display: none !important; }
   }
@@ -1647,7 +1893,6 @@
   <!-- 左侧悬浮毛玻璃侧岛 -->
   <div id="sidebarBackdrop" title="点击收起分类栏"></div>
   <aside id="sidebar">
-    <button id="collapseBtn" title="收起/展开侧边栏 ([ 或 Tab)">« 收起</button>
     <div class="brand">
       <button id="mobileSidebarClose" title="收起分类栏">✕ 收起</button>
       <div class="brand-top">
@@ -1672,14 +1917,17 @@
           <span id="trophyStripContent" style="display:flex;align-items:center;justify-content:space-between;width:100%;">加载中...</span>
         </div>
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:7px;font-size:11px;color:var(--muted);">
-        <span id="appVerLabel">版本 v1.3.1</span>
-        <div style="display:inline-flex;align-items:center;gap:10px;">
-          <button class="text-link muted" id="shortcutHelpBtn" title="查看桌面端快捷键速查 (?)" style="font-size:11px;display:inline-flex;align-items:center;gap:3px;">
+      <div class="brand-meta-row">
+        <span id="appVerLabel">版本 v1.4.0</span>
+        <div class="brand-meta-acts">
+          <button class="text-link" id="syncBtn" title="联网同步最新点位数据">
+            <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span class="btn-lbl">同步</span>
+          </button>
+          <button class="text-link muted" id="shortcutHelpBtn" title="查看桌面端快捷键速查 (?)">
             <svg class="ui-ico sm" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>快捷键
           </button>
-          <button class="text-link" id="checkUpdateBtn" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;">
-            <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span class="btn-lbl">检查更新</span>
+          <button class="text-link" id="checkUpdateBtn">
+            <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span class="btn-lbl">更新</span>
           </button>
         </div>
       </div>
@@ -1687,56 +1935,54 @@
 
     <div class="panel-sec">
       <div class="sec-row">
-        <span>地图标点</span>
-        <button class="text-link" id="toggleNamesBtn">显示标点名称：关</button>
-      </div>
-      <div class="sec-row" style="margin-top:8px; font-weight:500; font-size:12px; color:var(--muted);">
-        <span>标点完成状态</span>
-        <button class="text-link muted" id="clearDoneBtn" style="display:inline-flex;align-items:center;gap:4px;">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6h12z"/></svg>清除完成
-        </button>
+        <button class="text-link" id="toggleNamesBtn" style="font-size:11.5px;padding:0;">标点名：关</button>
+        <span style="display:inline-flex;align-items:center;gap:9px;">
+          <button class="text-link" id="undoActionBtn" disabled title="撤销最近操作 (Ctrl+Z)" style="display:inline-flex;align-items:center;gap:2px;font-size:11.5px;padding:0;">
+            <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="undoActionLbl">撤销</span>
+          </button>
+          <button class="text-link muted" id="clearDoneBtn" style="display:inline-flex;align-items:center;gap:2px;font-size:11.5px;padding:0;">
+            <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6h12z"/></svg>清除
+          </button>
+        </span>
       </div>
       <div class="seg-bar" id="statusSeg">
         <button class="seg-btn active" data-mode="all">全部</button>
         <button class="seg-btn" data-mode="done">已完成</button>
         <button class="seg-btn" data-mode="todo">未完成</button>
       </div>
-      <div class="bulk-row">
-        <button class="bulk-btn" id="selectAllBtn">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 12l2 2 4-4"/></svg>全选标点
-        </button>
-        <button class="bulk-btn" id="clearAllBtn">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/></svg>取消全选
-        </button>
+      <div class="cond-bar" id="condFilterBar" title="按昼夜时段或特殊触发条件快筛点位">
+        <button class="cond-chip c-night" data-cond="night" title="夜间触发">夜间</button>
+        <button class="cond-chip c-day" data-cond="day" title="白天时段">白天</button>
+        <button class="cond-chip c-limited" data-cond="limited" title="限时/随机/仅一次">限时</button>
+        <button class="cond-chip c-tool" data-cond="tool" title="需工具/密码/撬锁">工具</button>
+        <button class="cond-chip c-phone" data-cond="phone" title="手机/短信触发">手机</button>
+        <button class="cond-chip c-chapter" data-cond="chapter" title="特定章节限定">章节</button>
       </div>
-      <div class="bulk-row" style="margin-top:6px;">
+      <div class="bulk-grid">
+        <button class="bulk-btn" id="selectAllBtn" title="全选所有标点分类">
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 12l2 2 4-4"/></svg><span class="btn-lbl">全选</span>
+        </button>
+        <button class="bulk-btn" id="clearAllBtn" title="取消全选所有标点分类">
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/></svg><span class="btn-lbl">清选</span>
+        </button>
         <button class="bulk-btn" id="toggleAreasBtn" title="开关区域地名标签 (L)" style="color:var(--gold);border-color:var(--active-border);">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="btn-lbl">区域地名：开</span>
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="btn-lbl">地名</span>
         </button>
-        <button class="bulk-btn" id="syncBtn">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span class="btn-lbl">同步最新</span>
-        </button>
-      </div>
-      <div class="bulk-row" style="margin-top:6px;">
         <button class="bulk-btn" id="sweepPlanBtn" title="按最短路径规划当前已选分类的未完成点位扫图路线 (P)">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="15" r="2"/><path d="M6.4 17.5L11 7M13.3 6.5l4.6 6.8"/></svg>智能扫图
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="15" r="2"/><path d="M6.4 17.5L11 7M13.3 6.5l4.6 6.8"/></svg><span class="btn-lbl">扫图</span>
         </button>
         <button class="bulk-btn" id="nearestTodoBtn" title="直接飞往离当前视野最近的未完成点位 (N)">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg>最近未完
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg><span class="btn-lbl">最近</span>
         </button>
-      </div>
-      <div class="bulk-row" style="margin-top:6px;">
         <button class="bulk-btn" id="myPinsBtn" title="管理你的自定义便签插旗（右键地图或手机长按可直接插旗）">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M5 3v18M5 4h11l-2.5 4.5L16 13H5"/></svg><span class="btn-lbl" id="myPinsBtnLbl">我的便签 (0)</span>
-        </button>
-        <button class="bulk-btn" id="dropPinCenterBtn" title="在当前地图画面中心快速插一面个人便签旗">
-          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>快速插旗
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M5 3v18M5 4h11l-2.5 4.5L16 13H5"/></svg><span class="btn-lbl" id="myPinsBtnLbl">便签(0)</span>
         </button>
       </div>
     </div>
 
     <div id="catalogScroll"></div>
   </aside>
+  <button id="collapseBtn" title="收起/展开侧边栏 ([ 或 Tab)">« 收起</button>
 
   <!-- 底部悬浮工具与搜索舱 -->
   <div id="bottomBarWrap">
@@ -1810,8 +2056,10 @@
     </div>
     <div class="dp-body">
       <div class="dp-meta" id="dpMeta"></div>
+      <div class="dp-conds" id="dpConds"></div>
       <div class="dp-loc" id="dpLoc"></div>
       <div class="dp-desc" id="dpDesc"></div>
+      <div class="dp-media" id="dpMediaWrap" style="display:none;"></div>
       <div class="dp-guides" id="dpGuideLinks" style="display:none;"></div>
     </div>
     <div class="dp-foot">
@@ -1879,14 +2127,14 @@
 
   <!-- 手机竖屏专属：顶部悬浮搜索栏 + 底部均分导航栏 -->
   <div id="mobileTopBar">
-    <button class="mtb-cat-btn" id="mobileCatBtn" style="display:inline-flex;align-items:center;gap:4px;">
-      <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>分类
-    </button>
     <div class="mtb-search">
       <svg class="ui-ico sm" style="color:var(--muted);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
       <input id="mobileSearchInput" type="text" placeholder="搜索点位（如 瓦尔顿 / 壁画）" autocomplete="off" />
       <button id="mobileSearchClear" title="清空">✕</button>
     </div>
+    <button class="mtb-fs-btn" id="mobileFsBtn" title="切换全屏显示">
+      <svg class="ui-ico sm" id="mobileFsIco" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg>
+    </button>
   </div>
   <div id="mobileSearchPopup">
     <div class="sp-head">
@@ -2004,14 +2252,19 @@
           <svg class="ui-ico" viewBox="0 0 24 24"><ellipse cx="12" cy="15.5" rx="4" ry="3.2"/><circle cx="6.5" cy="10.5" r="1.6"/><circle cx="10" cy="7.8" r="1.6"/><circle cx="14" cy="7.8" r="1.6"/><circle cx="17.5" cy="10.5" r="1.6"/></svg>
           <span class="btn-lbl">动物图鉴</span>
         </button>
+        <button class="sm-tab" data-ctab="wardrobe" id="cpTabWdr" style="display:none;">
+          <svg class="ui-ico" viewBox="0 0 24 24"><path d="M9 4l3 2 3-2 5 3-2 4-3-1.5V20H9V9.5L6 11 4 7l5-3z"/></svg>
+          <span class="btn-lbl">服装图鉴</span>
+        </button>
       </div>
       <div class="cp-toolbar">
         <div style="display:flex;gap:6px;flex-wrap:wrap;" id="cpStatePills"></div>
         <select class="cp-select" id="cpCatSelect"><option value="all">全部分类</option></select>
         <div class="cp-search-wrap">
           <svg class="ui-ico sm" style="color:var(--muted);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
-          <input class="cp-search" id="cpSearchInput" type="text" placeholder="搜索名称 / 英文名 / 分类..." autocomplete="off" />
+          <input class="cp-search" id="cpSearchInput" type="text" placeholder="搜索名称 / 配色 / 获取方式..." autocomplete="off" />
         </div>
+        <div class="cp-wdr-bar" id="cpWdrBar"></div>
       </div>
       <div class="sm-body" id="cpBody"></div>
     </div>
@@ -2146,6 +2399,7 @@
           <div class="sc-row"><span>攻略当前步记为已做</span><span class="sc-keys"><kbd class="kbd-key">M</kbd></span></div>
           <div class="sc-row"><span>全路线视野 / 返回目录</span><span class="sc-keys"><kbd class="kbd-key">V</kbd><span class="sc-sep">/</span><kbd class="kbd-key">⌫</kbd></span></div>
           <div class="sc-row"><span>智能扫图 / 最近未完成点</span><span class="sc-keys"><kbd class="kbd-key">P</kbd><span class="sc-sep">/</span><kbd class="kbd-key">N</kbd></span></div>
+          <div class="sc-row"><span>一键撤销最近操作</span><span class="sc-keys"><kbd class="kbd-key">Ctrl+Z</kbd></span></div>
           <div class="sc-row"><span>置顶小地图 / 缩为小图标</span><span class="sc-keys"><kbd class="kbd-key">B</kbd><span class="sc-sep">或</span><kbd class="kbd-key">F2</kbd></span></div>
           <div class="sc-row"><span>个人便签插旗（地图空白处）</span><span class="sc-keys"><kbd class="kbd-key">右键地图</kbd></span></div>
         </div>
@@ -2245,6 +2499,19 @@
     </button>
   </div>
 
+  <!-- 点位在线实景截图全屏灯箱 -->
+  <div id="imgLightbox">
+    <div class="lb-stage">
+      <img id="lbImg" alt="点位实景截图" />
+    </div>
+    <div class="lb-bar">
+      <button class="dp-mini-btn" id="lbPrevBtn">← 上一张</button>
+      <span id="lbCounter">1 / 1</span>
+      <button class="dp-mini-btn" id="lbNextBtn">下一张 →</button>
+      <button class="dp-mini-btn" id="lbCloseBtn" style="color:var(--gold);border-color:var(--active-border);">关闭 (Esc)</button>
+    </div>
+  </div>
+
   <div id="hotkeyToast"></div>
   <div id="tooltip"></div>
   <div id="hud">原图双通道渲染</div>
@@ -2268,7 +2535,7 @@
 
   function updateMyPinsCounter() {
     const lbl = document.getElementById("myPinsBtnLbl");
-    if (lbl) lbl.textContent = `我的便签 (${activeCustomPins().length})`;
+    if (lbl) lbl.textContent = `便签(${activeCustomPins().length})`;
   }
 
   async function loadProgress() {
@@ -2442,7 +2709,141 @@
   window.addEventListener("beforeunload", saveSelectedCats);
   let searchHighlightIds = null; // 搜索后临时高亮的点位集合
   let statusFilter = "all"; // all | done | todo
+  let condFilter = "all"; // all | night | day | limited | tool | phone | chapter
   let showMarkerNames = false;
+
+  const COND_DEFS = [
+    { key: "night", label: "夜间", re: /夜晚|夜间|晚上|半夜|午夜|凌晨|天黑|入夜|夜里|深夜|2[0-3]:\d\d|0[0-5]:\d\d/ },
+    { key: "day", label: "白天", re: /白天|清晨|早晨|上午|中午|正午|下午|黄昏|傍晚|日出|日落/ },
+    { key: "limited", label: "限时/仅一次", re: /随机触发|限时|错过|仅一次|一次性|只有一次/ },
+    { key: "tool", label: "工具/密码", re: /钥匙克隆器|切割工具|撬锁|密码/ },
+    { key: "phone", label: "手机/短信", re: /手机|短信|打电话|拨打/ },
+    { key: "chapter", label: "章节限定", re: /第[一二三四五1-5]章/ },
+  ];
+  const COND_LABEL_MAP = Object.fromEntries(COND_DEFS.map(d => [d.key, d.label]));
+
+  function detectLandmarkConds(lm) {
+    const text = `${lm.name || ""} ${cleanHtml(lm.desc || "")}`;
+    const tags = [];
+    for (const d of COND_DEFS) {
+      if (d.re.test(text)) tags.push(d.key);
+    }
+    return tags;
+  }
+
+  function resetCondFilter() {
+    if (condFilter === "all") return;
+    condFilter = "all";
+    document.querySelectorAll("#condFilterBar .cond-chip").forEach(b => b.classList.remove("active"));
+  }
+
+  // ============ 轻量级撤销栈 (Ctrl+Z) ============
+  const UNDO_MAX = 30;
+  const undoStack = [];
+
+  function updateUndoBtn() {
+    const btn = document.getElementById("undoActionBtn");
+    const lbl = document.getElementById("undoActionLbl");
+    if (!btn) return;
+    btn.disabled = undoStack.length === 0;
+    if (lbl) lbl.textContent = undoStack.length ? `撤销 (${undoStack.length})` : "撤销";
+    if (undoStack.length) {
+      const top = undoStack[undoStack.length - 1];
+      btn.title = `撤销：${top.label} (Ctrl+Z)`;
+    } else {
+      btn.title = "撤销最近操作 (Ctrl+Z)";
+    }
+  }
+
+  function pushUndo(action) {
+    if (!action) return;
+    undoStack.push(action);
+    if (undoStack.length > UNDO_MAX) undoStack.shift();
+    updateUndoBtn();
+  }
+
+  function undoLastAction() {
+    if (!undoStack.length) {
+      showHotkeyToast("暂无可撤销的操作");
+      return;
+    }
+    const act = undoStack.pop();
+    updateUndoBtn();
+
+    if (act.type === "toggle_lm") {
+      if (act.prevDone) collected.add(act.id);
+      else collected.delete(act.id);
+      saveProgress();
+      renderCatalogSidebar();
+      if (typeof renderGuideSteps === "function" && activeGuide) renderGuideSteps();
+      if (typeof renderSweepBar === "function") renderSweepBar();
+      if (typeof renderMiniPrompter === "function") renderMiniPrompter();
+      if (selectedId === act.id && isOverlayOpen(detailPopup)) {
+        const lm = allLandmarks.find(x => x.id === act.id);
+        if (lm) {
+          const btn = document.getElementById("dpDoneBtn");
+          if (btn) {
+            btn.textContent = act.prevDone ? "✓ 已完成该点位" : "✓ 完成该点位";
+            btn.className = "dp-done-btn" + (act.prevDone ? " done" : "");
+          }
+        }
+      }
+      needsRender = true;
+      showHotkeyToast(`已撤销：${act.label}`);
+      return;
+    }
+
+    if (act.type === "bulk_collected") {
+      collected = new Set(act.prevIds);
+      saveProgress();
+      renderCatalogSidebar();
+      if (typeof renderGuideSteps === "function" && activeGuide) renderGuideSteps();
+      if (typeof renderSweepBar === "function") renderSweepBar();
+      if (typeof renderMiniPrompter === "function") renderMiniPrompter();
+      needsRender = true;
+      showHotkeyToast(`已撤销：${act.label}`);
+      return;
+    }
+
+    if (act.type === "pin_upsert") {
+      const idx = customPins.findIndex(x => x.id === act.id);
+      if (act.prevPin) {
+        if (idx >= 0) customPins[idx] = { ...act.prevPin };
+        else customPins.push({ ...act.prevPin });
+      } else if (idx >= 0) {
+        customPins[idx].deleted = true;
+        customPins[idx].updatedAt = Date.now();
+      }
+      saveProgress();
+      if (typeof renderMyPinsList === "function") renderMyPinsList();
+      needsRender = true;
+      showHotkeyToast(`已撤销：${act.label}`);
+      return;
+    }
+
+    if (act.type === "pin_delete") {
+      const target = customPins.find(x => x.id === act.id);
+      if (target) {
+        target.deleted = false;
+        target.updatedAt = Date.now();
+      } else if (act.prevPin) {
+        customPins.push({ ...act.prevPin, deleted: false, updatedAt: Date.now() });
+      }
+      saveProgress();
+      if (typeof renderMyPinsList === "function") renderMyPinsList();
+      needsRender = true;
+      showHotkeyToast(`已撤销：${act.label}`);
+      return;
+    }
+
+    if (act.type === "cats_change") {
+      selectedCats = new Set(act.prevCats);
+      saveSelectedCats();
+      renderCatalogSidebar();
+      needsRender = true;
+      showHotkeyToast(`已撤销：${act.label}`);
+    }
+  }
   let showAreas = true;
   let selectedId = null;
   let hoveredId = null;
@@ -2719,9 +3120,54 @@
       const isDone = collected.has(lm.id);
       if (statusFilter === "done" && !isDone) continue;
       if (statusFilter === "todo" && isDone) continue;
+      if (condFilter !== "all" && !(lm._conds && lm._conds.includes(condFilter))) continue;
       list.push(lm);
     }
     return list;
+  }
+
+  // ============ 完成点位轻微按键音效（零依赖 Web Audio 合成） ============
+  let _sfxCtx = null;
+  function playCheckSound() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!_sfxCtx) _sfxCtx = new AC();
+      if (_sfxCtx.state === "suspended") _sfxCtx.resume().catch(() => {});
+      const now = _sfxCtx.currentTime;
+      const osc = _sfxCtx.createOscillator();
+      const gain = _sfxCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(310, now + 0.045);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.038, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.065);
+      osc.connect(gain); gain.connect(_sfxCtx.destination);
+      osc.start(now); osc.stop(now + 0.07);
+    } catch {}
+  }
+
+  // 无实景截图的常规服务/餐饮/交通/商店分类（点击时直接跳过在线请求）
+  const NO_MEDIA_CAT_IDS = new Set([
+    10290, // ATM
+    10324, 10325, 10326, 10327, 10328, 10329, 10330, 10331, 10332, // 载具与服务（含公交/火车站）
+    10333, 10334, 10335, 10336, // 武装国度
+    10337, 10338, 10339, 10340, 10341, 10342, 10343, 10344, 10345, // 服装与门店
+    10346, 10347, 10348, 10349, 10350, 10351, // 餐饮（含便利店/快餐/餐厅/酒吧）
+  ]);
+
+  // 手机竖屏底部导航栏激活态同步
+  function syncMobileNavActive() {
+    const smOpen = saveModal && saveModal.style.display === "flex" && !saveModal.classList.contains("is-closing");
+    const cpOpen = compendiumModal && compendiumModal.style.display === "flex" && !compendiumModal.classList.contains("is-closing");
+    const gdOpen = guideDrawer && guideDrawer.classList.contains("open") && !guideDrawer.classList.contains("is-closing");
+    const bSave = document.getElementById("mnavSave");
+    const bComp = document.getElementById("mnavComp");
+    const bGuide = document.getElementById("mnavGuide");
+    if (bSave) bSave.classList.toggle("active", !!smOpen);
+    if (bComp) bComp.classList.toggle("active", !!cpOpen);
+    if (bGuide) bGuide.classList.toggle("active", !!gdOpen);
   }
 
   // ============ 通用丝滑进出场动画辅助与地图落点脉冲波纹 ============
@@ -2737,8 +3183,9 @@
       el.classList.remove("is-entering");
       void el.offsetWidth;
       el.classList.add("is-entering");
-      setTimeout(() => el.classList.remove("is-entering"), 240);
+      setTimeout(() => el.classList.remove("is-entering"), 260);
     }
+    if (el === saveModal || el === compendiumModal) syncMobileNavActive();
   }
   function closeAnimated(el, onClosed = null) {
     if (!el || el.style.display === "none") {
@@ -2749,12 +3196,14 @@
     if (prev) clearTimeout(prev);
     el.classList.remove("is-entering");
     el.classList.add("is-closing");
+    if (el === saveModal || el === compendiumModal) syncMobileNavActive();
     const tid = setTimeout(() => {
       el.classList.remove("is-closing");
       el.style.display = "none";
       _closeTimers.delete(el);
+      if (el === saveModal || el === compendiumModal) syncMobileNavActive();
       if (onClosed) onClosed();
-    }, 155);
+    }, 165);
     _closeTimers.set(el, tid);
   }
   function flashSubView(el) {
@@ -3334,8 +3783,20 @@
     document.getElementById("dpTitle").textContent = lm.name;
     document.getElementById("dpIcon").src = `/api/icon/${lm.cid}.png`;
     document.getElementById("dpMeta").textContent = `${lm.grp ? lm.grp + " → " : ""}${lm.cat}`;
+    const dpCondsEl = document.getElementById("dpConds");
+    if (dpCondsEl) {
+      const ctags = lm._conds || [];
+      if (ctags.length) {
+        dpCondsEl.style.display = "flex";
+        dpCondsEl.innerHTML = ctags.map(k => `<span class="dp-cond-pill ${k}">${COND_LABEL_MAP[k] || k}</span>`).join("");
+      } else {
+        dpCondsEl.style.display = "none";
+        dpCondsEl.innerHTML = "";
+      }
+    }
     document.getElementById("dpLoc").textContent = `位置参考：${lm.nearText}`;
     document.getElementById("dpDesc").textContent = cleanHtml(lm.desc) || "（页面暂无补充说明）";
+    loadLandmarkMediaOnline(lm.id, lm.cid);
     const dpGuidesEl = document.getElementById("dpGuideLinks");
     if (dpGuidesEl) {
       const refs = landmarkGuideIndex.get(lm.id) || [];
@@ -3376,8 +3837,11 @@
     };
     updateDoneBtn();
     doneBtn.onclick = () => {
-      if (collected.has(lm.id)) collected.delete(lm.id);
+      const prevDone = collected.has(lm.id);
+      if (prevDone) collected.delete(lm.id);
       else { collected.add(lm.id); lastDonePos = [lm.wx, lm.wy]; }
+      playCheckSound(!prevDone);
+      pushUndo({ type: "toggle_lm", id: lm.id, prevDone, label: `${prevDone ? "取消完成" : "完成"}「${lm.name}」` });
       saveProgress();
       updateDoneBtn();
       renderCatalogSidebar();
@@ -3683,15 +4147,20 @@
   };
   document.getElementById("toggleNamesBtn").onclick = (e) => {
     showMarkerNames = !showMarkerNames;
-    e.currentTarget.textContent = `显示标点名称：${showMarkerNames ? "开" : "关"}`;
+    e.currentTarget.textContent = `标点名：${showMarkerNames ? "开" : "关"}`;
     needsRender = true;
   };
+  const undoActionBtnEl = document.getElementById("undoActionBtn");
+  if (undoActionBtnEl) undoActionBtnEl.onclick = () => undoLastAction();
   document.getElementById("clearDoneBtn").onclick = () => {
-    if (!confirm("确定清空所有已标记完成的点位进度吗？")) return;
+    if (!collected.size) { showHotkeyToast("当前没有可清除的已完成点位"); return; }
+    if (!confirm(`确定清空全部 ${collected.size} 个已标记完成的点位进度吗？（可用 Ctrl+Z 撤销）`)) return;
+    pushUndo({ type: "bulk_collected", prevIds: [...collected], label: `清空全部 ${collected.size} 个已完成点位` });
     collected.clear();
     saveProgress();
     renderCatalogSidebar();
     needsRender = true;
+    showHotkeyToast("已清空完成进度 · 按 Ctrl+Z 可撤销");
   };
   document.querySelectorAll("#statusSeg .seg-btn").forEach(btn => {
     btn.onclick = () => {
@@ -3701,7 +4170,22 @@
       needsRender = true;
     };
   });
+  document.querySelectorAll("#condFilterBar .cond-chip").forEach(btn => {
+    btn.onclick = () => {
+      const ck = btn.dataset.cond;
+      condFilter = (condFilter === ck) ? "all" : ck;
+      document.querySelectorAll("#condFilterBar .cond-chip").forEach(b => b.classList.toggle("active", b.dataset.cond === condFilter));
+      needsRender = true;
+      if (condFilter !== "all") {
+        const cnt = getVisibleLandmarks().length;
+        showHotkeyToast(`已筛选「${COND_LABEL_MAP[condFilter]}」· 当前分类匹配 ${cnt} 个点位`);
+      } else {
+        showHotkeyToast("已清除条件快筛");
+      }
+    };
+  });
   document.getElementById("selectAllBtn").onclick = () => {
+    pushUndo({ type: "cats_change", prevCats: [...selectedCats], label: "全选标点分类" });
     searchHighlightIds = null;
     for (const g of mapData.groups) for (const c of g.catalogs) selectedCats.add(c.id);
     saveSelectedCats();
@@ -3709,6 +4193,7 @@
     needsRender = true;
   };
   document.getElementById("clearAllBtn").onclick = () => {
+    pushUndo({ type: "cats_change", prevCats: [...selectedCats], label: "取消全选标点分类" });
     searchHighlightIds = null;
     selectedCats.clear();
     saveSelectedCats();
@@ -3728,14 +4213,15 @@
     needsRender = true;
   };
   document.getElementById("dpClose").onclick = () => { closeAnimated(detailPopup); selectedId = null; needsRender = true; };
-  document.getElementById("zoomInBtn").onclick = () => { targetCam = { x: camX, y: camY, zoom: Math.min(8, camZoom * 1.6) }; };
-  document.getElementById("zoomOutBtn").onclick = () => { targetCam = { x: camX, y: camY, zoom: Math.max(0.025, camZoom / 1.6) }; };
-  document.getElementById("resetBtn").onclick = resetFullView;
+  document.getElementById("zoomInBtn").onclick = () => { playCheckSound(); targetCam = { x: camX, y: camY, zoom: Math.min(8, camZoom * 1.6) }; };
+  document.getElementById("zoomOutBtn").onclick = () => { playCheckSound(); targetCam = { x: camX, y: camY, zoom: Math.max(0.025, camZoom / 1.6) }; };
+  document.getElementById("resetBtn").onclick = () => { playCheckSound(); resetFullView(); };
   document.getElementById("toggleAreasBtn").onclick = (e) => {
     showAreas = !showAreas;
     const b = e.currentTarget;
     const lbl = b.querySelector(".btn-lbl") || b;
-    lbl.textContent = `区域地名：${showAreas ? "开" : "关"}`;
+    lbl.textContent = "地名";
+    b.title = `区域地名：${showAreas ? "开" : "关"} (L)`;
     b.style.color = showAreas ? "var(--gold)" : "";
     b.style.borderColor = showAreas ? "var(--active-border)" : "";
     needsRender = true;
@@ -3782,6 +4268,7 @@
       zap: `<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>`,
       file: `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>`,
       pin: `<path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>`,
+      plus: `<path d="M12 5v14M5 12h14"/>`,
       warn: `<path d="M10.3 3.8L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>`,
       bulb: `<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>`,
       paw: `<ellipse cx="12" cy="15.5" rx="4" ry="3.2"/><circle cx="6.5" cy="10.5" r="1.6"/><circle cx="10" cy="7.8" r="1.6"/><circle cx="14" cy="7.8" r="1.6"/><circle cx="17.5" cy="10.5" r="1.6"/>`,
@@ -4174,21 +4661,7 @@
     }
 
     if (activeSaveTab === "vehicles") {
-      const v = rep.vehicles || {};
-      const garHtml = (v.garage || []).map(car => `
-        <div class="sm-row sm-media-row">
-          ${car.image ? `<img class="sm-thumb car" src="${car.image}" alt="" />` : `<div class="sm-thumb car" style="display:flex;align-items:center;justify-content:center;">${svgIcon("car", 26)}</div>`}
-          <div class="sm-flex1">
-            <div class="sm-row-top"><span class="sm-row-name">${car.label}</span><span class="sm-tag">${car.owner}</span></div>
-            <div class="sm-row-sub">存放：${car.where || car.storage || "车库"}${car.storage && car.storage !== car.where ? ` (${car.storage})` : ""}${car.modded ? " · 已改装" : ""}${car.tracked ? " · 已追踪" : ""}</div>
-          </div>
-        </div>`).join("");
-      const discTags = (v.discoveredNames || []).slice(0, 120).map(n => `<span class="sm-tag">${n}</span>`).join("");
-      smBody.innerHTML = `
-        <div class="sm-grid"><div class="sm-kpi"><div class="sm-kpi-num">${v.garageCount || 0}</div><div class="sm-kpi-lbl">车库当前实有载具</div></div>
-        <div class="sm-kpi"><div class="sm-kpi-num">${v.studiedCount || 0} (${v.compendiumPercent || 0}%)</div><div class="sm-kpi-lbl">基础车型图鉴已发现</div></div></div>
-        <div class="sm-sec-title">车库实有载具</div><div class="sm-grid">${garHtml || "<div class='sm-row-sub'>车库暂无车辆</div>"}</div>
-        <div class="sm-sec-title">已发现载具图鉴 (展示前 120 项)</div><div>${discTags}</div>`;
+      renderGarageAuditTab(rep, smBody);
       return;
     }
 
@@ -5234,6 +5707,14 @@
       const hay = `${g.title} ${g.subtitle} ${g.category} ${(g.steps || []).map(s => s.title + " " + s.landmarkName).join(" ")}`.toLowerCase();
       return hay.includes(kw);
     });
+    // 未完成攻略优先展示，已全部完成的攻略自动沉底（组内保持原顺序）
+    filtered.sort((a, b) => {
+      const sa = getGuideDoneStats(a);
+      const sb = getGuideDoneStats(b);
+      const da = (sa.total > 0 && sa.done >= sa.total) ? 1 : 0;
+      const db = (sb.total > 0 && sb.done >= sb.total) ? 1 : 0;
+      return da - db;
+    });
 
     let finishedGuides = 0;
     for (const g of guidesCatalog) {
@@ -5408,8 +5889,11 @@
             renderGuideSteps();
             needsRender = true;
           } else if (act === "toggle-lm" && st.landmarkId) {
-            if (collected.has(st.landmarkId)) collected.delete(st.landmarkId);
+            const prevDone = collected.has(st.landmarkId);
+            if (prevDone) collected.delete(st.landmarkId);
             else collected.add(st.landmarkId);
+            playCheckSound(!prevDone);
+            pushUndo({ type: "toggle_lm", id: st.landmarkId, prevDone, label: `${prevDone ? "取消完成" : "完成"}攻略点位` });
             saveProgress();
             renderCatalogSidebar();
             renderGuideSteps();
@@ -5459,6 +5943,7 @@
       if (prev) { clearTimeout(prev); _closeTimers.delete(guideDrawer); }
       guideDrawer.classList.remove("is-closing");
       guideDrawer.classList.add("open", "is-entering");
+      syncMobileNavActive();
       setTimeout(() => guideDrawer.classList.remove("is-entering"), 240);
       document.body.classList.add("guide-open");
       if (activeGuide) {
@@ -5482,9 +5967,11 @@
     needsRender = true;
     guideDrawer.classList.remove("is-entering");
     guideDrawer.classList.add("is-closing");
+    syncMobileNavActive();
     const tid = setTimeout(() => {
       guideDrawer.classList.remove("open", "step-mode", "m-expanded", "is-closing");
       _closeTimers.delete(guideDrawer);
+      syncMobileNavActive();
     }, 155);
     _closeTimers.set(guideDrawer, tid);
   }
@@ -5508,17 +5995,101 @@
   const guideBtn = document.getElementById("guideBtn");
   if (guideBtn) guideBtn.onclick = () => guideDrawer.classList.contains("open") ? closeGuideDrawer() : openGuideDrawer();
 
-  // ============ 独立全量图鉴弹窗（载具 / 武器 / 动物） ============
+  // ============ 点位在线实景截图预览（纯在线按需加载、0 落盘 + 全屏灯箱） ============
+  let landmarkMediaToken = 0;
+  let lbImages = [];
+  let lbIdx = 0;
+  const imgLightbox = document.getElementById("imgLightbox");
+  const lbImg = document.getElementById("lbImg");
+  const lbCounter = document.getElementById("lbCounter");
+
+  function openImageLightbox(images, startIdx = 0) {
+    if (!images || !images.length) return;
+    lbImages = images;
+    lbIdx = Math.max(0, Math.min(images.length - 1, startIdx));
+    renderLightboxImg();
+    openAnimated(imgLightbox, "flex");
+  }
+  function renderLightboxImg() {
+    if (!lbImages.length) return;
+    const item = lbImages[lbIdx];
+    lbImg.src = item.url;
+    lbCounter.textContent = `${lbIdx + 1} / ${lbImages.length}${item.title ? " · " + item.title : ""}`;
+    document.getElementById("lbPrevBtn").style.display = lbImages.length > 1 ? "inline-flex" : "none";
+    document.getElementById("lbNextBtn").style.display = lbImages.length > 1 ? "inline-flex" : "none";
+  }
+  document.getElementById("lbPrevBtn").onclick = (e) => { e.stopPropagation(); if (!lbImages.length) return; lbIdx = (lbIdx - 1 + lbImages.length) % lbImages.length; renderLightboxImg(); };
+  document.getElementById("lbNextBtn").onclick = (e) => { e.stopPropagation(); if (!lbImages.length) return; lbIdx = (lbIdx + 1) % lbImages.length; renderLightboxImg(); };
+  document.getElementById("lbCloseBtn").onclick = () => closeAnimated(imgLightbox);
+  imgLightbox.onclick = (e) => { if (e.target === imgLightbox) closeAnimated(imgLightbox); };
+
+  async function loadLandmarkMediaOnline(landmarkId, catalogId = 0) {
+    const wrap = document.getElementById("dpMediaWrap");
+    if (!wrap) return;
+    const tok = ++landmarkMediaToken;
+    if (NO_MEDIA_CAT_IDS.has(Number(catalogId))) {
+      wrap.style.display = "none";
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.style.display = "flex";
+    wrap.innerHTML = `<div class="dp-media-lbl"><span>实景截图</span></div><div class="dp-media-skel">正在加载实景图...</div>`;
+    try {
+      const r = await fetch(`/api/landmark-media/${landmarkId}`, { cache: "no-store" });
+      if (tok !== landmarkMediaToken) return;
+      const d = await r.json();
+      const imgs = (d && Array.isArray(d.images)) ? d.images : [];
+      if (!imgs.length) {
+        wrap.style.display = "none";
+        wrap.innerHTML = "";
+        return;
+      }
+      wrap.style.display = "flex";
+      wrap.innerHTML = `
+        <div class="dp-media-lbl">
+          <span>实景截图 (${imgs.length} 张 · 点击放大)</span>
+        </div>
+        <div class="dp-media-strip">
+          ${imgs.map((im, i) => `<img class="dp-thumb" src="${im.url}" alt="${im.title || "实景截图"}" loading="lazy" data-lbi="${i}" onerror="this.style.display='none';" />`).join("")}
+        </div>`;
+      wrap.querySelectorAll(".dp-thumb").forEach(el => {
+        el.onclick = () => openImageLightbox(imgs, Number(el.dataset.lbi || 0));
+      });
+    } catch {
+      if (tok !== landmarkMediaToken) return;
+      wrap.style.display = "none";
+      wrap.innerHTML = "";
+    }
+  }
+
+  // ============ 独立全量图鉴弹窗（载具 / 武器 / 动物 / 服装） ============
   const compendiumModal = document.getElementById("compendiumModal");
   let compendiumData = null;
   let cpActiveTab = "vehicles";
   let cpStateFilter = "all";
   let cpCatFilter = "all";
+  let cpWdrChar = "all"; // "all" | "L" | "J"
+  let cpWdrTier = "normal"; // "normal" | "all"
   let cpLimit = 120;
 
   document.getElementById("cpClose").onclick = () => { closeAnimated(compendiumModal); };
   compendiumModal.onclick = (e) => { if (e.target === compendiumModal) closeAnimated(compendiumModal); };
   document.getElementById("compendiumBtn").onclick = () => openCompendiumModal("vehicles");
+
+  function garmentSilhouetteSvg(rawCat) {
+    const p = {
+      tops: `<path d="M9 4l3 2 3-2 5 3-2 4-3-1.5V20H9V9.5L6 11 4 7l5-3z"/>`,
+      bottoms: `<path d="M7 4h10l1.5 16h-4.5l-2-9-2 9H5.5L7 4z"/>`,
+      shoes: `<path d="M4 16v-3c0-2 2-5 3.5-6l2 2c1.5 1.2 3.5 1.8 6.5 2 2.2.2 4 1.5 4 3.5V16H4z"/><path d="M4 16h16v2H4z"/>`,
+      hats: `<path d="M5 14a7 7 0 0 1 14 0"/><path d="M2 14h20v2.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 16.5V14z"/>`,
+      glasses: `<rect x="2" y="9" width="8" height="6" rx="2"/><rect x="14" y="9" width="8" height="6" rx="2"/><path d="M10 11.5h4"/>`,
+      jewellery: `<circle cx="12" cy="12" r="5"/><path d="M9.5 7l.5-4h4l.5 4M9.5 17l.5 4h4l.5-4M12 10v2.5l1.5 1"/>`,
+      piercings: `<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>`,
+      bags: `<rect x="5" y="8" width="14" height="12" rx="2"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>`,
+      underwear: `<path d="M4 7h16v4l-5 8h-6l-5-8V7z"/>`,
+    };
+    return `<svg class="ui-ico lg" viewBox="0 0 24 24">${p[rawCat] || p.tops}</svg>`;
+  }
 
   async function openCompendiumModal(tab = "vehicles") {
     cpActiveTab = tab;
@@ -5537,6 +6108,7 @@
       setTabLbl("cpTabVeh", `载具 (${(s.vehicles && s.vehicles.discovered) || 0}/${(s.vehicles && s.vehicles.total) || 0})`);
       setTabLbl("cpTabWpn", `武器 (${(s.weapons && s.weapons.discovered) || 0}/${(s.weapons && s.weapons.total) || 0})`);
       setTabLbl("cpTabAni", `动物 (${(s.animals && s.animals.discovered) || 0}/${(s.animals && s.animals.total) || 0})`);
+      setTabLbl("cpTabWdr", `服装 (${(s.wardrobe && s.wardrobe.normalDiscovered) || 0}/${(s.wardrobe && s.wardrobe.normalTotal) || 0})`);
       const sv = compendiumData.save || {};
       document.getElementById("cpSub").textContent = sv.hasSave
         ? `已同步 ${(sv.platform || "xbox").toUpperCase()} 存档：${sv.slot}「${sv.title}」`
@@ -5672,17 +6244,49 @@
 
   function renderCompendiumBody() {
     if (!compendiumData) return;
-    const list = compendiumData[cpActiveTab] || [];
+    const wdrBar = document.getElementById("cpWdrBar");
+    const isWardrobe = cpActiveTab === "wardrobe";
+    if (wdrBar) wdrBar.style.display = isWardrobe ? "flex" : "none";
+
+    let list = compendiumData[cpActiveTab] || [];
+    if (isWardrobe) {
+      if (cpWdrTier === "normal") list = list.filter(x => x.tier === "normal");
+      if (cpWdrChar !== "all") list = list.filter(x => x.char === cpWdrChar);
+      const sW = (compendiumData.summary && compendiumData.summary.wardrobe) || {};
+      if (wdrBar) {
+        wdrBar.innerHTML = `
+          <span style="font-size:11px;color:var(--muted);">主角：</span>
+          <button class="sm-pill${cpWdrChar === "all" ? " active" : ""}" data-wch="all">全部主角</button>
+          <button class="sm-pill${cpWdrChar === "L" ? " active" : ""}" data-wch="L">露西亚 (${sW.luciaDiscovered || 0}/${sW.luciaTotal || 0})</button>
+          <button class="sm-pill${cpWdrChar === "J" ? " active" : ""}" data-wch="J">杰森 (${sW.jasonDiscovered || 0}/${sW.jasonTotal || 0})</button>
+          <span style="font-size:11px;color:var(--muted);margin-left:6px;">范围：</span>
+          <button class="sm-pill${cpWdrTier === "normal" ? " active" : ""}" data-wtier="normal">常规可获取 (${sW.normalTotal || 0})</button>
+          <button class="sm-pill${cpWdrTier === "all" ? " active" : ""}" data-wtier="all">全量库内 (${sW.total || 0})</button>
+        `;
+        wdrBar.querySelectorAll("button[data-wch]").forEach(b => {
+          b.onclick = () => { cpWdrChar = b.dataset.wch; cpLimit = 120; renderCompendiumBody(); };
+        });
+        wdrBar.querySelectorAll("button[data-wtier]").forEach(b => {
+          b.onclick = () => { cpWdrTier = b.dataset.wtier; cpLimit = 120; renderCompendiumBody(); };
+        });
+      }
+    }
+
     const pillsBox = document.getElementById("cpStatePills");
     const doneCnt = list.filter(x => x.state !== "none").length;
     const lockCnt = list.length - doneCnt;
-    const pinnedCnt = list.filter(x => resolveCompendiumMapTarget(x, cpActiveTab).exact.length > 0).length;
     const pills = [
       ["all", `全部 (${list.length})`],
-      ["done", `已解锁 (${doneCnt})`],
-      ["none", `未解锁 (${lockCnt})`],
-      ["pinned", `可精准定位 (${pinnedCnt})`],
+      ["done", `${isWardrobe ? "已拥有" : "已解锁"} (${doneCnt})`],
+      ["none", `${isWardrobe ? "未拥有" : "未解锁"} (${lockCnt})`],
     ];
+    if (isWardrobe) {
+      const spCnt = list.filter(x => x.sourceKind === "story" || x.sourceKind === "watch").length;
+      pills.push(["special", `剧情/手表限定 (${spCnt})`]);
+    } else {
+      const pinnedCnt = list.filter(x => resolveCompendiumMapTarget(x, cpActiveTab).exact.length > 0).length;
+      pills.push(["pinned", `可精准定位 (${pinnedCnt})`]);
+    }
     if (cpActiveTab === "vehicles") {
       pills.push(["studied", `已驾驶 (${list.filter(x => x.state === "studied").length})`]);
     } else if (cpActiveTab === "animals") {
@@ -5701,11 +6305,12 @@
     const filtered = list.filter(x => {
       if (cpStateFilter === "done" && x.state === "none") return false;
       if (cpStateFilter === "none" && x.state !== "none") return false;
+      if (cpStateFilter === "special" && x.sourceKind !== "story" && x.sourceKind !== "watch") return false;
       if (cpStateFilter === "pinned" && resolveCompendiumMapTarget(x, cpActiveTab).exact.length === 0) return false;
       if (cpStateFilter === "studied" && x.state !== "studied") return false;
       if (cpStateFilter === "standard" && !x.isStandard) return false;
       if (cpCatFilter !== "all" && x.cat !== cpCatFilter) return false;
-      if (kw && !x.name.toLowerCase().includes(kw) && !(x.enName || "").toLowerCase().includes(kw) && !x.cat.toLowerCase().includes(kw) && !(x.code || "").toLowerCase().includes(kw)) return false;
+      if (kw && !x.name.toLowerCase().includes(kw) && !(x.enName || "").toLowerCase().includes(kw) && !x.cat.toLowerCase().includes(kw) && !(x.source || "").toLowerCase().includes(kw) && !(x.code || "").toLowerCase().includes(kw)) return false;
       return true;
     });
 
@@ -5713,6 +6318,39 @@
     const shown = filtered.slice(0, cpLimit);
     const cardsHtml = shown.map((item, idx) => {
       const isDone = item.state !== "none";
+      if (isWardrobe) {
+        const sw = Array.isArray(item.swatches) ? item.swatches : [];
+        const c1 = sw[0] || "#64748b";
+        const c2 = sw[1] || c1;
+        const bgGrad = sw.length >= 2
+          ? `linear-gradient(135deg, ${c1}44 0%, ${c2}44 100%)`
+          : `radial-gradient(circle at 50% 42%, ${c1}38 0%, rgba(15,18,26,0.45) 100%)`;
+        const dotsHtml = sw.map(hx => `<span class="cp-swatch-dot" style="background:${hx};"></span>`).join("");
+        const charLbl = item.char === "L" ? "露西亚" : "杰森";
+        const isSpec = item.sourceKind === "story" || item.sourceKind === "watch";
+        const shopBtn = (item.shopCats && item.shopCats.length)
+          ? `<div class="cp-foot"><button class="cp-loc-btn ${isSpec && !isDone ? "exact" : "area"}" data-wdrloc="${idx}">${lineIco("pin", "sm")}${item.shopLabel || "找对应店铺"}</button></div>`
+          : "";
+        return `<div class="cp-item ${isDone ? "done" : "locked"}">
+          <div class="cp-img-box" style="background:${bgGrad};">
+            <span class="cp-char-badge ${item.char}">${charLbl}</span>
+            <span class="cp-badge ${isDone ? "done" : ""}">${isDone ? "已拥有" : "未拥有"}</span>
+            <div class="cp-wdr-box">
+              <div class="cp-wdr-sil" style="background:${c1}33;color:${sw[0] ? "#ffffff" : "var(--gold)"};">
+                ${garmentSilhouetteSvg(item.rawCat)}
+              </div>
+              ${item.colorText ? `<span class="cp-swatch-pill">${dotsHtml}<span>${item.colorText}</span></span>` : ""}
+            </div>
+          </div>
+          <div class="cp-info">
+            <div class="cp-name">${item.baseName || item.name}</div>
+            <div class="cp-meta">${item.cat}${item.tier === "extra" ? " · 库内拓展" : ""}</div>
+            <div class="cp-src-txt${isSpec ? " special" : ""}" title="${item.source || ""}">${item.source || ""}</div>
+            ${shopBtn}
+          </div>
+        </div>`;
+      }
+
       const badgeText = item.state === "studied"
         ? (cpActiveTab === "vehicles" ? "已驾驶" : "已研究")
         : (isDone ? "已发现" : "未发现");
@@ -5759,7 +6397,7 @@
     const body = document.getElementById("cpBody");
     body.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px;">
-        <span>当前筛选 ${filtered.length} 项 · 总体已解锁 ${doneCnt} / ${list.length}</span>
+        <span>当前筛选 ${filtered.length} 项 · 当前范围${isWardrobe ? "已拥有" : "已解锁"} ${doneCnt} / ${list.length}</span>
         <span style="color:var(--gold);font-weight:700;">${pct.toFixed(1)}%</span>
       </div>
       <div class="prog-track thin" style="margin-bottom:12px;"><div class="prog-fill" style="width:${pct.toFixed(1)}%"></div></div>
@@ -5771,6 +6409,25 @@
         ev.stopPropagation();
         const it = shown[Number(btn.dataset.cploc)];
         if (it) locateCompendiumItemOnMap(it, cpActiveTab);
+      };
+    });
+    body.querySelectorAll("button[data-wdrloc]").forEach(btn => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const it = shown[Number(btn.dataset.wdrloc)];
+        if (!it || !it.shopCats || !it.shopCats.length) return;
+        closeAnimated(compendiumModal);
+        searchHighlightIds = null;
+        selectedCats.clear();
+        for (const cid of it.shopCats) selectedCats.add(cid);
+        saveSelectedCats();
+        statusFilter = "all";
+        document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "all"));
+        renderCatalogSidebar();
+        const matched = allLandmarks.filter(lm => selectedCats.has(lm.cid));
+        if (matched.length) fitLandmarks(matched);
+        showHotkeyToast(`已为「${it.baseName || it.name}」切至「${it.shopLabel}」(${matched.length} 处)`);
+        needsRender = true;
       };
     });
     const moreBtn = document.getElementById("cpLoadMoreBtn");
@@ -5788,23 +6445,127 @@
   const mSearchClear = document.getElementById("mobileSearchClear");
   const mSearchPopup = document.getElementById("mobileSearchPopup");
 
-  document.getElementById("mobileCatBtn").onclick = () => {
-    collapseBtn.click();
-  };
   document.getElementById("mnavSave").onclick = () => {
+    const openNow = saveModal.style.display === "flex" && !saveModal.classList.contains("is-closing");
+    if (openNow) { closeAnimated(saveModal); return; }
+    closeAnimated(compendiumModal);
+    if (guideDrawer.classList.contains("open")) closeGuideDrawer();
     openSaveModal(saveReport && saveReport.slot ? "overview" : "extract");
   };
   document.getElementById("mnavComp").onclick = () => {
+    const openNow = compendiumModal.style.display === "flex" && !compendiumModal.classList.contains("is-closing");
+    if (openNow) { closeAnimated(compendiumModal); return; }
+    closeAnimated(saveModal);
+    if (guideDrawer.classList.contains("open")) closeGuideDrawer();
     openCompendiumModal("vehicles");
   };
   document.getElementById("mnavGuide").onclick = () => {
-    guideDrawer.classList.contains("open") ? closeGuideDrawer() : openGuideDrawer();
+    if (guideDrawer.classList.contains("open")) {
+      closeGuideDrawer();
+    } else {
+      closeAnimated(saveModal);
+      closeAnimated(compendiumModal);
+      openGuideDrawer();
+    }
+    syncMobileNavActive();
   };
   document.getElementById("mnavSync").onclick = () => {
     if (isAndroid) {
       document.getElementById("peerSyncBtn").click();
     }
   };
+
+  // 手机扫码网页全屏切换（进入全屏保持竖屏；全屏中显示 #rotateBtn 可一键切换横竖屏）
+  const mobileFsBtn = document.getElementById("mobileFsBtn");
+  const webRotBtn = document.getElementById("rotateBtn");
+  function updateMobileFsBtn() {
+    if (!mobileFsBtn) return;
+    if (isAndroid) { mobileFsBtn.style.display = "none"; return; }
+    mobileFsBtn.style.display = "inline-flex";
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    mobileFsBtn.classList.toggle("active", isFs);
+    const ico = document.getElementById("mobileFsIco");
+    if (ico) {
+      ico.innerHTML = isFs
+        ? `<path d="M9 4v4a1 1 0 0 1-1 1H4M15 4v4a1 1 0 0 0 1 1h4M9 20v-4a1 1 0 0 0-1-1H4M15 20v-4a1 1 0 0 1-1 1h4"/>`
+        : `<path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/>`;
+    }
+    if (webRotBtn && !(window.AndroidApp && typeof window.AndroidApp.toggleOrientation === "function")) {
+      webRotBtn.style.display = isFs ? "flex" : "none";
+      webRotBtn.title = "全屏中切换横竖屏";
+      if (isFs) {
+        webRotBtn.onclick = async () => {
+          playCheckSound();
+          const isLandNow = window.innerWidth > window.innerHeight;
+          const next = isLandNow ? "portrait" : "landscape";
+          try {
+            if (screen.orientation && screen.orientation.lock) {
+              await screen.orientation.lock(next);
+              showHotkeyToast(next === "landscape" ? "已切换全屏横屏" : "已切换全屏竖屏");
+            } else {
+              showHotkeyToast("当前浏览器不支持按键锁旋转，请直接旋转手机");
+            }
+          } catch {
+            showHotkeyToast("当前浏览器限制旋转锁定，请关闭系统方向锁定或直接横拿手机");
+          }
+          setTimeout(() => { needsRender = true; }, 160);
+        };
+      }
+    }
+  }
+  if (mobileFsBtn) {
+    mobileFsBtn.onclick = async () => {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const docEl = document.documentElement;
+      try {
+        if (fsEl) {
+          if (screen.orientation && screen.orientation.unlock) {
+            try { screen.orientation.unlock(); } catch {}
+          }
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          if (docEl.requestFullscreen) await docEl.requestFullscreen();
+          else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+          else {
+            showHotkeyToast("当前浏览器不支持网页全屏，请用系统浏览器打开或添加到主屏幕");
+            return;
+          }
+          // 进入全屏尽量锁定竖屏（portrait-primary → portrait 兼容兜底）
+          let lockedOk = false;
+          if (screen.orientation && typeof screen.orientation.lock === "function") {
+            try {
+              await screen.orientation.lock("portrait-primary");
+              lockedOk = true;
+            } catch {
+              try {
+                await screen.orientation.lock("portrait");
+                lockedOk = true;
+              } catch (lockErr) {
+                const nm = (lockErr && lockErr.name) || "";
+                showHotkeyToast(`已全屏；该浏览器不支持锁定竖屏${nm ? ` (${nm})` : ""}，建议开启手机方向锁定或用 Chrome/App`);
+              }
+            }
+          }
+          if (!lockedOk && !(screen.orientation && typeof screen.orientation.lock === "function")) {
+            showHotkeyToast("已全屏；当前浏览器不支持锁定竖屏，请在系统控制中心开启「锁定竖屏」");
+          }
+        }
+      } catch {
+        showHotkeyToast("无法进入全屏（微信/iOS Safari 请用「添加到主屏幕」全屏打开）");
+      }
+      setTimeout(updateMobileFsBtn, 120);
+    };
+    document.addEventListener("fullscreenchange", () => {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsEl && !isAndroid && screen.orientation && screen.orientation.unlock) {
+        try { screen.orientation.unlock(); } catch {}
+      }
+      updateMobileFsBtn();
+    });
+    document.addEventListener("webkitfullscreenchange", updateMobileFsBtn);
+    setTimeout(updateMobileFsBtn, 300);
+  }
 
   function runMobileSearch() {
     const kw = mSearchInput.value.trim().toLowerCase();
@@ -5867,16 +6628,16 @@
       await loadApiData();
       const added = res.added || 0, updated = res.updated || 0, removed = res.removed || 0, total = res.total || 0;
       const changed = added + updated + removed;
-      lbl.textContent = changed > 0 ? `已更 ${changed} 项` : "已是最新";
+      lbl.textContent = changed > 0 ? `已更${changed}` : "已最新";
       alert(
         changed > 0
           ? `同步完成！当前共 ${total} 个点位。\n本次变动：新增 ${added} 项，内容更新 ${updated} 项，移除 ${removed} 项。`
           : `同步完成！当前共 ${total} 个点位，与上次一致（无新增或变动）。`
       );
-      setTimeout(() => { lbl.textContent = "同步最新"; btn.disabled = false; }, 2500);
+      setTimeout(() => { lbl.textContent = "同步"; btn.disabled = false; }, 2500);
     } catch (err) {
       alert("同步失败：" + err.message);
-      lbl.textContent = "同步最新"; btn.disabled = false;
+      lbl.textContent = "同步"; btn.disabled = false;
     }
   };
 
@@ -5899,6 +6660,7 @@
         _nl: lm.name.toLowerCase(),
         _cl: lm.cat.toLowerCase(),
         _dl: lm.desc.toLowerCase(),
+        _conds: detectLandmarkConds(lm),
       };
     });
 
@@ -5938,6 +6700,287 @@
       }
     }
     renderCatalogSidebar();
+  }
+
+  // 从存档弹窗一键精准定位单个地图点位（如车库/藏身处）
+  function locateLandmarkFromSave(landmarkId, fallbackCatId = 10291) {
+    const lid = Number(landmarkId);
+    const lm = allLandmarks.find(x => x.id === lid);
+    if (!lm) {
+      if (fallbackCatId) jumpToSaveTarget({ catIds: [fallbackCatId] }, "车库资产");
+      else showHotkeyToast("未在当前地图数据中找到该点位");
+      return;
+    }
+    closeAnimated(saveModal);
+    searchHighlightIds = null;
+    resetCondFilter();
+    if (!selectedCats.has(lm.cid)) {
+      selectedCats.add(lm.cid);
+      saveSelectedCats();
+      renderCatalogSidebar();
+    }
+    if (statusFilter === "todo" && collected.has(lm.id)) {
+      statusFilter = "all";
+      document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "all"));
+    } else if (statusFilter === "done" && !collected.has(lm.id)) {
+      statusFilter = "all";
+      document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "all"));
+    }
+    openDetail(lm, true);
+    needsRender = true;
+    showHotkeyToast(`已定位：${lm.name}`);
+  }
+
+  // ============ 绝版车 / 车库深度体检看板渲染（自动兼容旧 save_report） ============
+  let garageAuditFilter = "all";
+  let garageAuditFetching = false;
+  let garageUnownedExpanded = false;
+
+  async function renderGarageAuditTab(rep, smBody) {
+    const v = rep.vehicles || {};
+    const needsRefresh = !v.garageAudit || !Array.isArray(v.garageAudit.unownedGarages);
+    if (needsRefresh && !garageAuditFetching) {
+      garageAuditFetching = true;
+      smBody.innerHTML = `<div style="text-align:center;padding:30px;color:var(--muted);font-size:13px;">正在深度扫描车库绝版车指纹、改装、定位与车位状态...</div>`;
+      try {
+        const r = await fetch("/api/garage-audit", { cache: "no-store" });
+        const d = await r.json();
+        if (d && d.ok && d.garageAudit) {
+          rep.vehicles = { ...v, garageCount: d.garageCount, garage: d.garage, garageAudit: d.garageAudit };
+        }
+      } catch {}
+      garageAuditFetching = false;
+      if (activeSaveTab !== "vehicles") return;
+    }
+
+    const vNow = rep.vehicles || {};
+    const cars = vNow.garage || [];
+    const au = vNow.garageAudit || null;
+
+    let auditBannerHtml = "";
+    let alertsHtml = "";
+    let propsHtml = "";
+    let unownedHtml = "";
+    if (au) {
+      const lowSpace = au.totalSpots > 0 && au.freeSpots <= 2;
+      auditBannerHtml = `
+        <div class="ga-kpis">
+          <div class="ga-kpi${lowSpace ? " warn" : ""}">
+            <div class="ga-kpi-num">${au.totalCars} 辆 · 剩 ${au.freeSpots} 位</div>
+            <div class="ga-kpi-lbl">已购 ${au.propertiesOwned} 处车库 (${au.totalSpots - au.freeSpots}/${au.totalSpots} 车位)</div>
+          </div>
+          <div class="ga-kpi${au.standoutCount > 0 || au.chameleonCount > 0 ? " gold" : ""}">
+            <div class="ga-kpi-num">${au.standoutCount} 绝版 / ${au.chameleonCount} 变色漆</div>
+            <div class="ga-kpi-lbl">改装指纹识别稀有载具</div>
+          </div>
+          <div class="ga-kpi${(au.unregisteredCount || 0) > 0 || (au.hasTrackerCount || 0) > 0 ? " warn" : ""}">
+            <div class="ga-kpi-num">${au.unregisteredCount || 0} 未登记 / ${au.hasTrackerCount || 0} 追踪器</div>
+            <div class="ga-kpi-lbl">红标未登记易丢失 · 带追踪器改装受限</div>
+          </div>
+          <div class="ga-kpi">
+            <div class="ga-kpi-num">${au.totalRepairCost > 0 ? fmtMoney(au.totalRepairCost) : "完好"}</div>
+            <div class="ga-kpi-lbl">待修 ${au.damagedCount} 辆 · 重复 ${(au.duplicateModels || []).length} 组</div>
+          </div>
+        </div>`;
+
+      const alertRows = [];
+      if (lowSpace) {
+        const freeDesc = (au.emptyGarages || []).length ? `仅剩空位：${au.emptyGarages.join("、")}` : "所有已购车库均已停满";
+        alertRows.push({
+          urgent: true, tag: "车位告急",
+          title: `已购车库仅剩 ${au.freeSpots} 个空车位`,
+          desc: `${freeDesc}。收录新绝版车前建议先购买新车库或清理普通/重复车型。`,
+          btnText: "地图找车库", btnCat: 10291,
+        });
+      }
+      if (au.unregisteredCarNames && au.unregisteredCarNames.length) {
+        alertRows.push({
+          urgent: true, tag: "未登记/红标预警",
+          title: `${au.unregisteredCarNames.length} 辆载具处于红标/未合法登记或暂存池状态`,
+          desc: `涉及：${au.unregisteredCarNames.join("、")}。未登记车辆开出后若损毁或遗弃容易丢失，且红标车可能无法进入改装店或加油站，建议及时登记入库。`,
+        });
+      }
+      if (au.trackerCarNames && au.trackerCarNames.length) {
+        const unlocked = au.trackerUnlockState === "unlocked" || au.trackerUnlockState === "done";
+        alertRows.push({
+          urgent: !unlocked, tag: "防盗追踪器",
+          title: `${au.trackerCarNames.length} 辆载具仍带有防盗追踪器`,
+          desc: `涉及：${au.trackerCarNames.join("、")}。${unlocked ? "当前存档已解锁拆除追踪器，可前往改装店拆除。" : "未拆除防盗追踪器前改装店会限制改装（推进兰迪任务可解锁拆追踪器）。"}`,
+        });
+      }
+      if (au.duplicateModels && au.duplicateModels.length) {
+        alertRows.push({
+          urgent: false, tag: "重复车型",
+          title: `检测到 ${au.duplicateModels.length} 组重复车型：${au.duplicateModels.map(d => `${d.label} ×${d.count}`).join("、")}`,
+          desc: "如果车位紧张，可优先卖掉非绝版/非改装的那一辆腾出车位。",
+        });
+      }
+      if (alertRows.length) {
+        alertsHtml = `
+          <div class="ov-panel warn" style="margin-bottom:10px;">
+            <div class="ov-panel-head" style="margin-bottom:6px;">
+              <span class="ov-panel-title">${lineIco("warn", "sm")}车库深度体检建议</span>
+              <span style="font-size:11px;color:var(--muted);">基础图鉴已发现 ${vNow.studiedCount || 0} (${vNow.compendiumPercent || 0}%)</span>
+            </div>
+            <div class="miss-list">
+              ${alertRows.map(a => `
+                <div class="miss-row${a.urgent ? " urgent" : ""}">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:12px;font-weight:700;color:var(--text-strong);margin-bottom:2px;">
+                      <span class="miss-tag ${a.urgent ? "urgent" : "ok"}">${a.tag}</span>${a.title}
+                    </div>
+                    <div style="font-size:11px;color:var(--muted);line-height:1.45;">${a.desc}</div>
+                  </div>
+                  ${a.btnCat ? `<button class="sm-jump-btn" data-gacat="${a.btnCat}">${lineIco("pin", "sm")}${a.btnText}</button>` : ""}
+                </div>`).join("")}
+            </div>
+          </div>`;
+      }
+
+      if (au.properties && au.properties.length) {
+        propsHtml = `
+          <div class="sm-sec-title">
+            <span>已购车库车位占用 (${au.properties.length} 处 · 点击可定位)</span>
+            <button class="text-link" id="gaFindGaragesBtn" style="font-size:11.5px;">在地图查看全部车库资产 →</button>
+          </div>
+          <div class="ga-props">
+            ${au.properties.map(p => {
+              const lid = p.landmarkId || 0;
+              const cid = p.catalogId || 10291;
+              const tip = p.enLabel && p.enLabel !== p.label ? `${p.label} (${p.enLabel}) · 点击在地图定位` : `${p.label} · 点击在地图定位`;
+              if (lid) {
+                return `<button type="button" class="ga-prop clickable${p.free > 0 ? " free" : ""}" data-galm="${lid}" data-gacid="${cid}" title="${tip}">
+                  <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-strong);font-weight:600;display:inline-flex;align-items:center;gap:4px;">${lineIco("pin", "sm")}<span>${p.label}</span></span>
+                  <span class="ga-prop-meta" style="font-weight:700;color:${p.free > 0 ? "var(--green)" : "var(--muted)"};">${p.free > 0 ? `空 ${p.free}/${p.total}` : `满 ${p.occupied}/${p.total}`}</span>
+                </button>`;
+              }
+              return `<div class="ga-prop${p.free > 0 ? " free" : ""}">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-strong);font-weight:600;" title="${p.label}">${p.label}</span>
+                <span style="flex-shrink:0;font-weight:700;color:${p.free > 0 ? "var(--green)" : "var(--muted)"};">${p.free > 0 ? `空 ${p.free}/${p.total}` : `满 ${p.occupied}/${p.total}`}</span>
+              </div>`;
+            }).join("")}
+          </div>`;
+      }
+
+      const unowned = Array.isArray(au.unownedGarages) ? au.unownedGarages : [];
+      if (unowned.length) {
+        const buyCnt = unowned.filter(u => u.tag === "购买" || String(u.hint || "").includes("购买")).length;
+        unownedHtml = `
+          <div class="ga-unowned-wrap">
+            <button type="button" class="ga-unowned-toggle" id="gaToggleUnownedBtn">
+              <span style="display:inline-flex;align-items:center;gap:6px;">${lineIco("plus", "sm")}<span>可购 / 未解锁车库补给 (${unowned.length} 处${buyCnt ? ` · 含 ${buyCnt} 处可购买` : ""})</span></span>
+              <span>${garageUnownedExpanded ? "收起 ▲" : "展开查看并定位 ▼"}</span>
+            </button>
+            ${garageUnownedExpanded ? `<div class="ga-props" style="margin-top:6px;">
+              ${unowned.map(u => {
+                const isBuy = u.tag === "购买" || String(u.hint || "").includes("购买");
+                return `<button type="button" class="ga-prop clickable unowned" data-galm="${u.landmarkId}" data-gacid="${u.catalogId || 10291}" title="${u.label} · ${u.hint || ""} · 点击定位">
+                  <span style="min-width:0;display:flex;flex-direction:column;gap:1px;">
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-strong);font-weight:600;">${u.label}</span>
+                    <span style="font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${u.hint || u.tag || "未解锁"}</span>
+                  </span>
+                  <span class="ga-tag-mini${isBuy ? " buy" : ""}">${isBuy ? "可购" : (u.tag || "定位")}</span>
+                </button>`;
+              }).join("")}
+            </div>` : ""}
+          </div>`;
+      }
+    }
+
+    // 筛选胶囊
+    const fCounts = {
+      all: cars.length,
+      rare: cars.filter(c => c.standout || c.isChameleon || (c.protection && c.protection.length) || c.isPolice).length,
+      unreg: cars.filter(c => c.unregisteredRisk || c.tagged || c.trackerKind).length,
+      damaged: cars.filter(c => c.damaged || (c.repairCost || 0) > 0).length,
+      dup: cars.filter(c => c.isDuplicate).length,
+    };
+    const filterDefs = [
+      ["all", `全部实车 (${fCounts.all})`],
+      ["rare", `绝版/稀有漆 (${fCounts.rare})`],
+      ["unreg", `未登记/防盗追踪 (${fCounts.unreg})`],
+      ["damaged", `待修车损 (${fCounts.damaged})`],
+      ["dup", `重复车型 (${fCounts.dup})`],
+    ];
+    const filteredCars = cars.filter(c => {
+      if (garageAuditFilter === "rare") return !!(c.standout || c.isChameleon || (c.protection && c.protection.length) || c.isPolice);
+      if (garageAuditFilter === "unreg") return !!(c.unregisteredRisk || c.tagged || c.trackerKind);
+      if (garageAuditFilter === "damaged") return !!(c.damaged || (c.repairCost || 0) > 0);
+      if (garageAuditFilter === "dup") return !!c.isDuplicate;
+      return true;
+    });
+
+    const pillsHtml = `<div class="sm-filter-bar" style="margin-bottom:8px;">${filterDefs.map(([k, lbl]) =>
+      `<button class="sm-pill${garageAuditFilter === k ? " active" : ""}" data-gaf="${k}">${lbl}</button>`
+    ).join("")}</div>`;
+
+    const garHtml = filteredCars.map(car => {
+      const isRare = !!(car.standout || car.isChameleon);
+      const locText = car.propertyLabel
+        ? `${car.propertyLabel}${car.spot ? ` · ${car.spot}号位` : ""}`
+        : `${car.where || car.storage || "车库"}${car.storage && car.storage !== car.where ? ` (${car.storage})` : ""}`;
+      const locHtml = car.propertyLandmarkId
+        ? `<button type="button" class="ga-loc-link" data-galm="${car.propertyLandmarkId}" data-gacid="${car.propertyCatalogId || 10291}" title="${car.propertyEnLabel ? `${car.propertyEnLabel} · ` : ""}点击在地图定位此车库">${lineIco("pin", "sm")}<span>${locText}</span></button>`
+        : locText;
+      const p = car.perf || {};
+      const perfParts = [];
+      if (p.engine) perfParts.push(`引擎 Lv.${p.engine}`);
+      if (p.transmission) perfParts.push(`变速箱 Lv.${p.transmission}`);
+      if (car.paintFinish && !car.isChameleon) perfParts.push(car.paintFinish);
+      if (car.fuelPct != null) perfParts.push(`油量 ${car.fuelPct}%`);
+      if (car.dirtPct != null && car.dirtPct >= 30) perfParts.push(`污渍 ${car.dirtPct}%`);
+      if (car.trunkCount) perfParts.push(`后备箱 ${car.trunkCount} 件`);
+
+      const badges = [];
+      if (car.standout) badges.push(`<span class="ga-pill rare">★ ${car.standout.cnName} (${car.standout.ratio}%)</span>`);
+      if (car.isChameleon) badges.push(`<span class="ga-pill cham">${car.paintFinish || "变色龙稀有漆"}</span>`);
+      if (p.induction) badges.push(`<span class="ga-pill perf">${p.induction}</span>`);
+      if (p.boost) badges.push(`<span class="ga-pill perf">${p.boost}</span>`);
+      if (car.protection && car.protection.length) badges.push(`<span class="ga-pill safe">${car.protection.join(" / ")}</span>`);
+      if (car.activeInWorld) badges.push(`<span class="ga-pill safe">当前出库使用中</span>`);
+      for (const rk of (car.risks || [])) badges.push(`<span class="ga-pill risk">${rk}</span>`);
+
+      return `<div class="sm-row sm-media-row${isRare ? " ga-rare-card" : ""}" style="align-items:flex-start;">
+        ${car.image ? `<img class="sm-thumb car" src="${car.image}" alt="" loading="lazy" />` : `<div class="sm-thumb car" style="display:flex;align-items:center;justify-content:center;">${svgIcon("car", 26)}</div>`}
+        <div class="sm-flex1">
+          <div class="sm-row-top" style="margin-bottom:3px;">
+            <span class="sm-row-name" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span>${car.label}${car.appName ? `「${car.appName}」` : ""}</span>
+              ${car.plate ? `<span class="ga-plate">${car.plate}</span>` : ""}
+            </span>
+            <span class="sm-tag">${car.owner}</span>
+          </div>
+          <div class="sm-row-sub" style="margin-top:0;">停放：${locHtml}${perfParts.length ? " · " + perfParts.join(" · ") : ""}</div>
+          ${badges.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;">${badges.join("")}</div>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+
+    const discTags = (vNow.discoveredNames || []).slice(0, 120).map(n => `<span class="sm-tag">${n}</span>`).join("");
+    smBody.innerHTML = `
+      ${auditBannerHtml}
+      ${alertsHtml}
+      <div class="sm-sec-title"><span>车库实有载具体检清单 (${filteredCars.length}/${cars.length})</span></div>
+      ${pillsHtml}
+      <div class="sm-grid">${garHtml || "<div class='sm-row-sub'>当前筛选条件下暂无车辆</div>"}</div>
+      ${propsHtml}
+      ${unownedHtml}
+      <div class="sm-sec-title">已发现载具图鉴 (展示前 120 项 · 总计 ${(vNow.discoveredNames || []).length})</div>
+      <div>${discTags || "暂无"}</div>
+    `;
+    smBody.querySelectorAll("button[data-gaf]").forEach(b => {
+      b.onclick = () => { garageAuditFilter = b.dataset.gaf; renderGarageAuditTab(rep, smBody); };
+    });
+    smBody.querySelectorAll("button[data-gacat]").forEach(b => {
+      b.onclick = () => jumpToSaveTarget({ catIds: [Number(b.dataset.gacat)] }, "车库资产");
+    });
+    smBody.querySelectorAll("button[data-galm]").forEach(b => {
+      b.onclick = () => locateLandmarkFromSave(Number(b.dataset.galm), Number(b.dataset.gacid || 10291));
+    });
+    const fgBtn = document.getElementById("gaFindGaragesBtn");
+    if (fgBtn) fgBtn.onclick = () => jumpToSaveTarget({ catIds: [10291] }, "车库资产");
+    const uoBtn = document.getElementById("gaToggleUnownedBtn");
+    if (uoBtn) uoBtn.onclick = () => { garageUnownedExpanded = !garageUnownedExpanded; renderGarageAuditTab(rep, smBody); };
   }
 
   async function loadSaveHistory() {
@@ -6347,10 +7390,15 @@
       row.querySelector(".btn-pin-del").onclick = () => {
         if (!confirm(`确定删除便签「${p.title}」吗？`)) return;
         const target = customPins.find(x => x.id === p.id);
-        if (target) { target.deleted = true; target.updatedAt = Date.now(); }
+        if (target) {
+          pushUndo({ type: "pin_delete", id: p.id, prevPin: { ...target }, label: `删除便签「${p.title}」` });
+          target.deleted = true;
+          target.updatedAt = Date.now();
+        }
         saveProgress();
         renderMyPinsList();
         needsRender = true;
+        showHotkeyToast(`已删除便签「${p.title}」· Ctrl+Z 可撤销`);
       };
       box.appendChild(row);
     }
@@ -6376,8 +7424,13 @@
       updatedAt: now,
       deleted: false,
     };
-    if (idx >= 0) customPins[idx] = saved;
-    else customPins.push(saved);
+    if (idx >= 0) {
+      pushUndo({ type: "pin_upsert", id: saved.id, prevPin: { ...customPins[idx] }, label: `编辑便签「${title}」` });
+      customPins[idx] = saved;
+    } else {
+      pushUndo({ type: "pin_upsert", id: saved.id, prevPin: null, label: `新增便签「${title}」` });
+      customPins.push(saved);
+    }
     showCustomPins = true;
     saveProgress();
     closeAnimated(pinModal);
@@ -6389,20 +7442,20 @@
   document.getElementById("pinDeleteBtn").onclick = () => {
     if (!editingPinState) return;
     const target = customPins.find(x => x.id === editingPinState.id);
-    if (target) { target.deleted = true; target.updatedAt = Date.now(); }
+    if (target) {
+      pushUndo({ type: "pin_delete", id: target.id, prevPin: { ...target }, label: `删除便签「${target.title}」` });
+      target.deleted = true;
+      target.updatedAt = Date.now();
+    }
     saveProgress();
     closeAnimated(pinModal);
     needsRender = true;
-    showHotkeyToast("已删除该便签插旗");
+    showHotkeyToast("已删除该便签插旗 · Ctrl+Z 可撤销");
   };
 
   document.getElementById("myPinsBtn").onclick = () => {
     renderMyPinsList();
     openAnimated(myPinsModal, "flex");
-  };
-  document.getElementById("dropPinCenterBtn").onclick = () => {
-    const [lng, lat] = worldToLngLat(camX, camY);
-    openPinEditor(null, lng, lat);
   };
   document.getElementById("myPinsClose").onclick = () => closeAnimated(myPinsModal);
   myPinsModal.onclick = (e) => { if (e.target === myPinsModal) closeAnimated(myPinsModal); };
@@ -6429,7 +7482,7 @@
       const rotBtn = document.getElementById("rotateBtn");
       if (rotBtn && window.AndroidApp && typeof window.AndroidApp.toggleOrientation === "function") {
         rotBtn.style.display = "flex";
-        rotBtn.onclick = () => window.AndroidApp.toggleOrientation();
+        rotBtn.onclick = () => { playCheckSound(); window.AndroidApp.toggleOrientation(); };
       }
       // 监听屏幕旋屏与窗口尺寸变化，即时重绘 WebGL2 画布
       const onViewportResize = () => { needsRender = true; };
@@ -6439,6 +7492,7 @@
       fetch("/api/lan-info").then(r => r.json()).then(async info => {
         if (info && info.isAndroid) {
           isAndroid = true;
+          updateMobileFsBtn();
           const lb = document.getElementById("lanModalBtn");
           const ld = document.getElementById("lanModalDiv");
           if (lb) lb.style.display = "none";
@@ -6790,6 +7844,8 @@
     if (!sweepTour || !sweepTour.points.length) return;
     const cur = sweepTour.points[sweepTour.idx];
     if (!collected.has(cur.id)) {
+      playCheckSound(true);
+      pushUndo({ type: "toggle_lm", id: cur.id, prevDone: false, label: `扫图打卡「${cur.name}」` });
       collected.add(cur.id);
       lastDonePos = [cur.wx, cur.wy];
       saveProgress();
@@ -6989,6 +8045,8 @@
       const st = activeGuide.steps[activeGuideStepIdx];
       toggleGuideStepDone(activeGuide.id, st.order);
       if (st.landmarkId && isGuideStepDone(activeGuide.id, st.order) && !collected.has(st.landmarkId)) {
+        playCheckSound(true);
+        pushUndo({ type: "toggle_lm", id: st.landmarkId, prevDone: false, label: "完成攻略点位" });
         collected.add(st.landmarkId);
         saveProgress();
         renderCatalogSidebar();
@@ -7123,6 +8181,13 @@
       return;
     }
 
+    // 1b. Ctrl+Z / Cmd+Z 一键撤销最近操作（输入框内保留系统文本撤销）
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && lower === "z" && !inInput) {
+      e.preventDefault();
+      undoLastAction();
+      return;
+    }
+
     // 2. Esc：输入框内先失焦，否则按优先级逐层关闭浮层
     if (key === "Escape") {
       if (inInput) {
@@ -7130,6 +8195,7 @@
         if (ae === searchInput && isOverlayOpen(searchPopup)) closeAnimated(searchPopup);
         return;
       }
+      if (isOverlayOpen(imgLightbox)) { closeAnimated(imgLightbox); return; }
       if (desktopViewMode === "icon") { applyDesktopViewMode("minimap"); return; }
       if (desktopViewMode === "minimap") { applyDesktopViewMode("normal"); return; }
       if (isOverlayOpen(pinModal)) { closeAnimated(pinModal); return; }
@@ -7172,7 +8238,12 @@
     // 若快捷键速查弹窗打开，除上面 Esc/? 外不响应其他底层操作
     if (isOverlayOpen(shortcutModal)) return;
 
-    // 5. 弹窗内数字键快捷切页
+    // 5. 灯箱切图 & 弹窗内数字键快捷切页
+    if (isOverlayOpen(imgLightbox)) {
+      if (key === "ArrowLeft") { e.preventDefault(); document.getElementById("lbPrevBtn").click(); return; }
+      if (key === "ArrowRight") { e.preventDefault(); document.getElementById("lbNextBtn").click(); return; }
+      return;
+    }
     if (isOverlayOpen(compendiumModal)) {
       const cpMap = { "1": "vehicles", "2": "weapons", "3": "animals" };
       if (cpMap[key]) { e.preventDefault(); selectCompendiumTab(cpMap[key]); return; }

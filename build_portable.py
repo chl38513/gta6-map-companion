@@ -21,7 +21,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "v1.3.1"
+VERSION = "v1.4.0"
 BASE_DIR = Path(__file__).resolve().parent
 DIST_DIR = BASE_DIR / "dist"
 STAGE_PARENT = DIST_DIR / "_stage_build"

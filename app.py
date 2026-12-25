@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "v1.3.1"
+APP_VERSION = "v1.4.0"
 GITHUB_REPO = "chl38513/gta6-map-companion"
 ASSETS_BACKUP_TAG = "assets-backup"
 LMV_BACKUP_FILENAME = "gta6-map-lmv-backup.zip"
@@ -173,6 +173,76 @@ SAVE_HISTORY_PATH = DATA_DIR / "save_history.json"
 PEER_CONFIG_PATH = DATA_DIR / "peer_config.json"
 DISCOVERY_PORT = 18765
 DISCOVERY_MAGIC = b"GTA6_MAP_DISCOVER_V1"
+
+# 点位实景截图纯内存缓存（不落盘、最多缓存 300 个点位，进程退出自动清空）
+_LANDMARK_MEDIA_CACHE: dict[int, list[dict[str, str]]] = {}
+_LANDMARK_MEDIA_LOCK = threading.Lock()
+_GARAGE_AUDIT_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def _normalize_gamersky_img_url(raw_url: str) -> str:
+    u = str(raw_url or "").strip()
+    if not u:
+        return ""
+    if u.startswith("//"):
+        u = "https:" + u
+    elif u.startswith("http://"):
+        u = "https://" + u[7:]
+    if not u.startswith("https://"):
+        return ""
+    host = (urlparse(u).hostname or "").lower()
+    if not (host == "gamersky.com" or host.endswith(".gamersky.com")):
+        return ""
+    return u
+
+
+def _fetch_landmark_media_online(landmark_id: int) -> tuple[bool, list[dict[str, str]]]:
+    """按需在线拉取游民单个点位的实景截图列表，纯内存缓存不写硬盘。"""
+    with _LANDMARK_MEDIA_LOCK:
+        if landmark_id in _LANDMARK_MEDIA_CACHE:
+            return True, _LANDMARK_MEDIA_CACHE[landmark_id]
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Referer": "https://www.gamersky.com/tools/map/gta6/",
+        "Origin": "https://www.gamersky.com",
+        "Content-Type": "application/json",
+    }
+    body = json.dumps({"landmarkId": int(landmark_id), "gameMapId": 261}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://mapapi.gamersky.com/landmark/getLandmark",
+        data=body,
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        lm = payload.get("landmark") or {}
+        metas = lm.get("landmarkMetas") or []
+        metas_sorted = sorted(metas, key=lambda m: int(m.get("orderIndex") or 0))
+        images: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for m in metas_sorted:
+            raw_u = _normalize_gamersky_img_url(m.get("imageUrl") or "")
+            if not raw_u or raw_u in seen:
+                continue
+            seen.add(raw_u)
+            images.append({
+                "url": f"/api/img-proxy?url={urllib.parse.quote(raw_u, safe='')}",
+                "rawUrl": raw_u,
+                "title": str(m.get("contentTitle") or "").strip(),
+            })
+        with _LANDMARK_MEDIA_LOCK:
+            if len(_LANDMARK_MEDIA_CACHE) >= 300:
+                _LANDMARK_MEDIA_CACHE.pop(next(iter(_LANDMARK_MEDIA_CACHE)))
+            _LANDMARK_MEDIA_CACHE[landmark_id] = images
+        return True, images
+    except Exception:
+        return False, []
 
 _PROGRESS_LOCK = threading.Lock()
 
@@ -1018,6 +1088,7 @@ def make_handler(state: MapState):
                     "short_name": "GTA6地图",
                     "start_url": "/",
                     "display": "standalone",
+                    "orientation": "portrait",
                     "background_color": "#14161a",
                     "theme_color": "#1b1d22",
                 }
@@ -1184,6 +1255,85 @@ def make_handler(state: MapState):
                     except Exception:
                         pass
                 self._send(json.dumps({"ok": True, "snapshots": items}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return
+
+            if path.startswith("/api/landmark-media/"):
+                try:
+                    lid = int(path.rsplit("/", 1)[-1])
+                except ValueError:
+                    self._send(b'{"ok":false,"images":[]}', "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                    return
+                ok, imgs = _fetch_landmark_media_online(lid)
+                self._send(
+                    json.dumps({"ok": ok, "offline": not ok, "images": imgs}, ensure_ascii=False).encode("utf-8"),
+                    "application/json; charset=utf-8",
+                )
+                return
+
+            if path == "/api/img-proxy":
+                qs = parse_qs(urlparse(self.path).query)
+                raw_u = _normalize_gamersky_img_url((qs.get("url") or [""])[0])
+                if not raw_u:
+                    self._send(b"", "application/octet-stream", HTTPStatus.BAD_REQUEST)
+                    return
+                try:
+                    req = urllib.request.Request(
+                        raw_u,
+                        headers={
+                            "User-Agent": (
+                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                            ),
+                            "Referer": "https://www.gamersky.com/tools/map/gta6/",
+                        },
+                        method="GET",
+                    )
+                    with urllib.request.urlopen(req, timeout=6.0) as resp:
+                        data = resp.read()
+                        ctype = resp.headers.get("Content-Type") or "image/jpeg"
+                    self._send(data, ctype, cache="public, max-age=3600")
+                except Exception:
+                    self._send(b"", "application/octet-stream", HTTPStatus.BAD_GATEWAY)
+                return
+
+            if path == "/api/garage-audit":
+                try:
+                    if not SAVE_REPORT_PATH.exists():
+                        self._send(json.dumps({"ok": False, "error": "尚未导入主机存档"}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                        return
+                    rep = json.loads(SAVE_REPORT_PATH.read_text(encoding="utf-8"))
+                    veh = rep.get("vehicles") or {}
+                    if isinstance(veh.get("garageAudit"), dict) and isinstance(veh["garageAudit"].get("unownedGarages"), list):
+                        self._send(
+                            json.dumps({
+                                "ok": True,
+                                "garageCount": veh.get("garageCount") or len(veh.get("garage") or []),
+                                "garage": veh.get("garage") or [],
+                                "garageAudit": veh["garageAudit"],
+                            }, ensure_ascii=False).encode("utf-8"),
+                            "application/json; charset=utf-8",
+                        )
+                        return
+                    sp_str = str(rep.get("savePath") or "").strip()
+                    sp = Path(sp_str) if sp_str else None
+                    if not sp or not sp.exists():
+                        self._send(json.dumps({"ok": False, "error": "当前存档文件不在本地，请重新导入一次存档"}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                        return
+                    mtime = sp.stat().st_mtime
+                    cached = _GARAGE_AUDIT_CACHE.get(sp_str)
+                    if cached and cached[0] == mtime:
+                        payload = cached[1]
+                    else:
+                        import import_save as _is
+                        keys_p = DATA_DIR.parent / "saves" / "keys.json"
+                        if not keys_p.exists():
+                            keys_p = BASE_DIR / "saves" / "keys.json"
+                        payload = _is.inspect_garage_from_save_path(sp, keys_p)
+                        _GARAGE_AUDIT_CACHE[sp_str] = (mtime, payload)
+                    self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8")
                 return
 
             if path == "/api/saves":

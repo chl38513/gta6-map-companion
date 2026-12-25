@@ -153,6 +153,48 @@ SAFEHOUSE_HOME_TO_GAMERSKY: dict[str, tuple[int, str, str]] = {
     "yhotel": (918378, "第四章藏身点", "Y Hotel"),
 }
 
+# save-garage PROPERTIES (小写 8 位 hex，不含 0x) -> (游民点位 ID, 分类 ID, 中文车库名, 获取方式简标)
+# 经逐一核对 data/landmarks.json（10291 车库 21 处 + 10280 藏身处 5 处）
+GARAGE_PROP_TO_LANDMARK: dict[str, tuple[int, int, str, str]] = {
+    # 15 处车库（10291）
+    "3ce76600": (915393, 10291, "米切尔汽车中心", "购买"),
+    "d11302f8": (915391, 10291, "7号大街车库", "购买"),
+    "4035403b": (915390, 10291, "维拉罗塔车道车库", "购买"),
+    "846ae545": (915396, 10291, "坚毅路车库", "购买"),
+    "7223969a": (915398, 10291, "怀亚特车行", "购买"),
+    "1d2920c4": (915402, 10291, "博尼塔小巷车库", "购买"),
+    "25797657": (915400, 10291, "大西洋小巷车库", "购买"),
+    "72254fb4": (915397, 10291, "汤普森小巷车库", "剧情"),
+    "82398b06": (915399, 10291, "滨海小巷车库", "预购/剧情"),
+    "03a8c82a": (918127, 10291, "德尔里奥大道车库", "解谜"),
+    "6a1e2fa5": (919072, 10291, "南区仓储", "收集"),
+    "242f09fb": (920245, 10291, "迪亚布罗屋面工程公司车库", "收集"),
+    "a5e222d4": (919569, 10291, "卡利多尼亚大道车库", "GTA+"),
+    "3a65e599": (918664, 10291, "天堂车库", "终极版"),
+    "6b73f22b": (915394, 10291, "盖尔霍恩港站车库", "剧情/版本"),
+    # 5 处藏身处车位（10280）
+    "85e736e9": (915670, 10280, "杰森的房子", "藏身处"),
+    "2bfc1c7d": (918050, 10280, "汽车旅馆", "藏身处"),
+    "3bbf01dd": (918125, 10280, "第三章藏身处", "藏身处"),
+    "5c9c70e7": (918378, 10280, "第四章藏身点", "藏身处"),
+    "01c675fb": (918720, 10280, "第五章藏身处", "藏身处"),
+}
+
+# 11 处扣押场中文地区名（地图无独立扣押场分类，仅做中文化显示）
+IMPOUND_NAME_CN: dict[str, str] = {
+    "d6b5e984": "安布罗西亚扣押场",
+    "a59cc17f": "卡普里扣押场",
+    "e1c83441": "盖尔霍恩港扣押场",
+    "5cb1c6eb": "哈姆雷特扣押场",
+    "5c495342": "伦托礁扣押场",
+    "baaae931": "伦纳德县警局扣押场",
+    "0190d798": "罪恶海滩扣押场",
+    "eb56e815": "扣押场",
+    "93e591d7": "罪恶城扣押场",
+    "007845b8": "罪恶戴尔警局扣押场",
+    "df585731": "卢莫克斯扣押场",
+}
+
 DRONE_TO_GAMERSKY: dict[str, int] = {
     "hamlet": 917936,
 }
@@ -493,26 +535,433 @@ def _extract_weapons(jsav: bytes, cp: dict[str, Any], w_pics: dict[str, str]) ->
     }
 
 
-def _extract_vehicles(jsav: bytes, cp: dict[str, Any], v_pics: dict[str, str]) -> dict[str, Any]:
+PAINT_FINISH_CN: dict[str, str] = {
+    "Solid Metallic": "金属漆",
+    "Premium Metallic": "高级金属漆",
+    "Solid Matte": "纯哑光漆",
+    "Matte": "哑光漆",
+    "Classic": "经典漆",
+    "Chrome": "电镀铬",
+    "Brushed Metal": "拉丝金属",
+    "Pearlescent": "珠光漆",
+    "Large Flake Glitter Flip": "大亮片变色龙漆",
+    "Glitter Flip": "炫彩变色龙漆",
+    "Chameleon": "变色龙漆",
+    "Satin": "缎面漆",
+}
+
+INDUCTION_CN: dict[str, str] = {
+    "turbo": "涡轮增压",
+    "supercharger": "机械增压",
+}
+
+BOOST_CN: dict[str, str] = {
+    "nitrous": "氮气加速",
+}
+
+PROTECTION_CN: dict[str, str] = {
+    "bulletproof_tyres": "防弹轮胎",
+    "armour": "装甲强化",
+    "bulletproof_glass": "防弹玻璃",
+    "bulletproof": "防弹车身",
+}
+
+
+def _translate_standout_name(raw_name: str) -> str:
+    """将常见出众/绝版载具英文名优雅转为中文参考名。"""
+    s = str(raw_name or "").strip()
+    known = {
+        "Smuggler Caracara": "走私者卡拉卡拉",
+        "Hornet Growler": "大黄蜂咆哮者",
+        "Purple Drank Emerus": "紫醉艾梅鲁斯",
+        "Royal Ruby Emerus": "皇家红宝石艾梅鲁斯",
+        "Black Widow Emerus": "黑寡妇艾梅鲁斯",
+        "Yago's Elegy": "亚戈的挽歌",
+        "Sal's Chino": "萨尔的奇诺",
+        "Cherry Bomb Chino": "樱桃炸弹奇诺",
+        "Vanessa's Growler": "凡妮莎的咆哮者",
+        "Red Hot Hustler": "赤热风流",
+        "DriveShaft Hustler": "传动轴风流",
+        "Chameleon Elegy": "变色龙挽歌",
+    }
+    if s in known:
+        return known[s]
+    return compendium_i18n.translate_vehicle(s)
+
+
+TRACKER_KIND_CN: dict[str, str] = {
+    "integrated": "集成防盗追踪器",
+    "advanced": "高级防盗追踪器",
+    "aircraft": "航空防盗追踪器",
+    "military": "军用防盗追踪器",
+}
+
+
+def _load_unowned_garages_from_map(owned_landmark_ids: set[int]) -> list[dict[str, Any]]:
+    """从 data/landmarks.json 读取尚未拥有的 10291 车库资产，提取简洁解锁/价格摘要供前端定位。"""
+    lm_path = DATA_DIR / "landmarks.json"
+    if not lm_path.exists():
+        return []
+    import re
+    try:
+        raw = json.loads(lm_path.read_text(encoding="utf-8"))
+        items = raw.get("landmarks") if isinstance(raw, dict) else raw
+    except Exception:
+        return []
+    # 反查 landmark_id -> 获取方式简标
+    tag_by_lid = {info[0]: info[3] for info in GARAGE_PROP_TO_LANDMARK.values()}
+    unowned: list[dict[str, Any]] = []
+    for lm in (items or []):
+        if lm.get("landmarkCatalogId") != 10291:
+            continue
+        lid = int(lm.get("id") or 0)
+        if not lid or lid in owned_landmark_ids:
+            continue
+        name = str(lm.get("name") or "").strip()
+        desc_plain = re.sub(r"<[^>]+>", " ", str(lm.get("description") or ""))
+        desc_plain = " ".join(desc_plain.split())
+        # 优先提取价格或简短解锁提示
+        hint = ""
+        m_price = re.search(r"\$\s*([0-9,]+)|([0-9,]+)\s*美元", desc_plain)
+        if m_price:
+            num = (m_price.group(1) or m_price.group(2) or "").replace(",", "")
+            if num.isdigit():
+                hint = f"${int(num):,} 购买"
+        if not hint:
+            m_unlock = re.search(r"解锁方式[：:]\s*(.+?)(?:停车位|$)", desc_plain)
+            if m_unlock:
+                raw_h = m_unlock.group(1).strip()
+                first_clause = re.split(r"[。；！!]", raw_h, maxsplit=1)[0].strip()
+                hint = (first_clause if first_clause else raw_h)
+                if len(hint) > 28:
+                    hint = hint[:27].rstrip("，,、 ") + "…"
+        if not hint:
+            hint = tag_by_lid.get(lid, "未解锁")
+        unowned.append({
+            "landmarkId": lid,
+            "catalogId": 10291,
+            "label": name,
+            "tag": tag_by_lid.get(lid, "未解锁"),
+            "hint": hint,
+        })
+    # 按购买价格优先 -> 名称排序
+    def _sort_key(x: dict[str, Any]) -> tuple[int, str]:
+        return (0 if x["tag"] == "购买" else (1 if "剧情" in x["tag"] else 2), x["label"])
+    unowned.sort(key=_sort_key)
+    return unowned
+
+
+def _extract_garage_deep(jsav: bytes, v_pics: dict[str, str]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """深度解析车库实车、绝版/出众指纹识别、车牌、追踪器、喷漆、改装等级与车位容量体检。"""
     g = garage.read(jsav)
     owner_cn = {"lucia": "露西亚", "jason": "杰森"}
-    garage_list = []
-    for v in (g.get("vehicles") or []):
-        lbl = v.get("label") or v.get("model") or ""
+
+    # 1. 构建车库房产映射表（property_id -> 中文名/英文名/地图点位 ID）
+    prop_label_map: dict[str, str] = {}
+    prop_en_map: dict[str, str] = {}
+    owned_landmark_ids: set[int] = set()
+    owned_props: list[dict[str, Any]] = []
+    for pr in (g.get("properties") or []):
+        pid = str(pr.get("id") or "").lower().removeprefix("0x")
+        en_lbl = str(pr.get("label") or pr.get("name") or pid)
+        gmap = GARAGE_PROP_TO_LANDMARK.get(pid)
+        cn_lbl = gmap[2] if gmap else IMPOUND_NAME_CN.get(pid, en_lbl)
+        if pid:
+            prop_label_map[pid] = cn_lbl
+            prop_en_map[pid] = en_lbl
+        if pr.get("owned") and gmap and gmap[1] == 10291:
+            owned_landmark_ids.add(gmap[0])
+
+    # 按 spots 统计每处已拥有车库的车位与占用
+    spots_by_prop: dict[str, dict[str, Any]] = {}
+    for sp in (g.get("spots") or []):
+        if sp.get("experimental") or sp.get("notInGame"):
+            continue
+        pid = str(sp.get("property") or "").lower().removeprefix("0x")
+        en_lbl = str(sp.get("label") or prop_en_map.get(pid) or pid)
+        gmap = GARAGE_PROP_TO_LANDMARK.get(pid)
+        cn_lbl = gmap[2] if gmap else prop_label_map.get(pid, en_lbl)
+        if gmap and gmap[1] == 10291:
+            owned_landmark_ids.add(gmap[0])
+        if pid not in spots_by_prop:
+            spots_by_prop[pid] = {
+                "id": pid,
+                "label": cn_lbl,
+                "enLabel": en_lbl,
+                "landmarkId": gmap[0] if gmap else None,
+                "catalogId": gmap[1] if gmap else None,
+                "tag": gmap[3] if gmap else "",
+                "total": 0,
+                "free": 0,
+                "occupied": 0,
+            }
+        spots_by_prop[pid]["total"] += 1
+        if sp.get("free"):
+            spots_by_prop[pid]["free"] += 1
+        else:
+            spots_by_prop[pid]["occupied"] += 1
+    owned_props = sorted(spots_by_prop.values(), key=lambda x: (-x["free"], x["label"]))
+    unowned_garages = _load_unowned_garages_from_map(owned_landmark_ids)
+
+    # 2. 构建出众/绝版载具指纹索引（车牌 + 改装词集合）
+    so_by_model: dict[str, list[dict[str, Any]]] = {}
+    for s in (g.get("standouts") or []):
+        m = str(s.get("model") or "")
+        mp = s.get("mmParts") or ""
+        sw = {mp[i : i + 8] for i in range(0, len(mp), 8)} if mp else set()
+        so_by_model.setdefault(m, []).append({
+            "name": str(s.get("name") or ""),
+            "plate": str(s.get("plate") or "").replace(" ", "").upper(),
+            "image": str(s.get("image") or ""),
+            "words": sw,
+            "mission": s.get("mission"),
+            "note": s.get("note"),
+        })
+
+    vehicles_raw = g.get("vehicles") or []
+    model_counts: dict[str, int] = {}
+    for v in vehicles_raw:
+        m = str(v.get("model") or v.get("label") or "")
+        model_counts[m] = model_counts.get(m, 0) + 1
+
+    garage_list: list[dict[str, Any]] = []
+    standout_cnt = 0
+    chameleon_cnt = 0
+    has_tracker_cnt = 0
+    unregistered_cnt = 0
+    tracker_car_names: list[str] = []
+    unregistered_car_names: list[str] = []
+    damaged_cnt = 0
+    total_repair_cost = 0
+    bulletproof_cnt = 0
+    police_cnt = 0
+    tracker_unlock_state = str((g.get("tracker") or {}).get("state") or "")
+
+    for v in vehicles_raw:
+        lbl = str(v.get("label") or v.get("model") or "")
+        cn_lbl = compendium_i18n.translate_vehicle(lbl)
         model = str(v.get("model") or "")
+        where_raw = str(v.get("where") or "")
+        stor_raw = str(v.get("storage") or "")
+        prop_id = str(v.get("property") or "").lower().removeprefix("0x")
+        gmap_car = GARAGE_PROP_TO_LANDMARK.get(prop_id) if prop_id else None
+        prop_lbl = prop_label_map.get(prop_id, "") if prop_id else ""
+        prop_en_lbl = prop_en_map.get(prop_id, "") if prop_id else ""
+        spot_idx = v.get("spot")
+
+        # 绝版/出众载具匹配（车牌精准匹配 或 >=70% 改装词重合）
+        vw = set((v.get("mods") or {}).get("words") or [])
+        plate_raw = str(v.get("plate") or "").strip()
+        plate_clean = " ".join(plate_raw.split())
+        plate_norm = plate_raw.replace(" ", "").upper()
+        matched_so = None
+        best_ratio = 0.0
+        for cand in so_by_model.get(model, []):
+            if cand["plate"] and plate_norm and cand["plate"] == plate_norm:
+                matched_so = cand
+                best_ratio = 1.0
+                break
+            if cand["words"] and vw:
+                inter = len(cand["words"] & vw)
+                ratio = inter / max(1, len(cand["words"]))
+                if ratio >= 0.70 and ratio > best_ratio:
+                    best_ratio = ratio
+                    matched_so = cand
+
+        so_info = None
         pic = v_pics.get(lbl.lower()) or v_pics.get(model.lower()) or ""
-        where_raw = v.get("where") or ""
-        stor_raw = v.get("storage") or ""
+        if matched_so:
+            standout_cnt += 1
+            so_img = f"/api/sg-art/standouts/{matched_so['image']}" if matched_so.get("image") else ""
+            if so_img:
+                pic = so_img
+            so_info = {
+                "name": matched_so["name"],
+                "cnName": _translate_standout_name(matched_so["name"]),
+                "ratio": int(round(best_ratio * 100)),
+                "image": so_img,
+            }
+
+        # 车漆工艺与变色龙稀有漆
+        pf = v.get("paintFinish") if isinstance(v.get("paintFinish"), dict) else {}
+        pf_raw = str(pf.get("name") or "").strip()
+        is_chameleon = bool(pf.get("shift")) or ("flip" in pf_raw.lower()) or ("chameleon" in pf_raw.lower())
+        if is_chameleon:
+            chameleon_cnt += 1
+            pf_cn = PAINT_FINISH_CN.get(pf_raw, pf_raw or "变色龙稀有漆")
+        else:
+            pf_cn = PAINT_FINISH_CN.get(pf_raw, pf_raw) if pf_raw else ""
+
+        # 性能改装与防弹/警用
+        perf_raw = v.get("perf") if isinstance(v.get("perf"), dict) else {}
+        perf = {
+            "engine": int(perf_raw.get("engine") or 0),
+            "transmission": int(perf_raw.get("transmission") or 0),
+            "induction": INDUCTION_CN.get(str(perf_raw.get("induction") or "").lower(), str(perf_raw.get("induction") or "")),
+            "boost": BOOST_CN.get(str(perf_raw.get("boost") or "").lower(), str(perf_raw.get("boost") or "")),
+        }
+        prot_list = [PROTECTION_CN.get(str(x).lower(), str(x)) for x in (v.get("protection") or []) if x]
+        if prot_list:
+            bulletproof_cnt += 1
+
+        is_police = bool(v.get("policeLook") or v.get("siren") or v.get("policeVariantLabel"))
+        if is_police:
+            police_cnt += 1
+
+        # 活跃出库状态、防盗追踪器（偷来车未拆追踪器不可改装/登记）与红标未登记检测
+        is_active = bool(v.get("tracked"))  # ScriptVehicleTracking: 当前停在街头的活跃车
+        tracker_kind = str(v.get("trackerKind") or "")
+        tracker_kind_cn = TRACKER_KIND_CN.get(tracker_kind, tracker_kind) if tracker_kind else ""
+        is_tagged = bool(v.get("tagged"))  # VehicleBitSets 0x10: 红标 / 未合法登记标记
+        is_pool_only = (where_raw == "storage" and stor_raw == "pool")
+        is_unregistered_risk = is_tagged or is_pool_only
+
+        if tracker_kind:
+            has_tracker_cnt += 1
+            tracker_car_names.append(so_info["cnName"] if so_info else cn_lbl)
+        if is_unregistered_risk:
+            unregistered_cnt += 1
+            unregistered_car_names.append(so_info["cnName"] if so_info else cn_lbl)
+
+        cond = v.get("condition") if isinstance(v.get("condition"), dict) else {}
+        repair_cost = int(v.get("repairCost") or 0)
+        damaged = bool(cond.get("damaged")) or repair_cost > 0
+        if damaged:
+            damaged_cnt += 1
+            total_repair_cost += repair_cost
+
+        is_dup = model_counts.get(model, 0) > 1
+        highlights: list[str] = []
+        risks: list[str] = []
+        if so_info:
+            highlights.append(f"疑似绝版：{so_info['cnName']} ({so_info['ratio']}%)")
+        if is_chameleon:
+            highlights.append(pf_cn or "变色龙稀有漆")
+        if prot_list:
+            highlights.append(" / ".join(prot_list))
+        if is_police:
+            highlights.append(str(v.get("policeVariantLabel") or "警用特勤版"))
+        if perf["boost"]:
+            highlights.append(perf["boost"])
+        if perf["induction"]:
+            highlights.append(perf["induction"])
+
+        if tracker_kind_cn:
+            risks.append(f"带{tracker_kind_cn} · 改装受限")
+        if is_tagged:
+            risks.append("红标 / 未登记（可能无法改装或易丢失）")
+        elif is_pool_only:
+            risks.append("暂存池未入车库 · 建议尽快登记入库")
+        if repair_cost >= 1000:
+            risks.append(f"车损待修 ${repair_cost:,}")
+        elif repair_cost > 0:
+            risks.append(f"轻微待修 ${repair_cost:,}")
+        if is_dup:
+            risks.append("车库重复车型")
+
         garage_list.append({
-            "label": compendium_i18n.translate_vehicle(lbl),
+            "label": cn_lbl,
             "enLabel": lbl,
-            "owner": owner_cn.get((v.get("owner") or "").lower(), "共享"),
+            "model": model,
+            "appName": str(v.get("appName") or ""),
+            "owner": owner_cn.get(str(v.get("owner") or "").lower(), "共享"),
             "where": WHERE_CN.get(where_raw, where_raw),
             "storage": WHERE_CN.get(stor_raw, stor_raw),
-            "modded": bool(v.get("modded")),
-            "tracked": bool(v.get("tracked")),
+            "propertyId": prop_id,
+            "propertyLabel": prop_lbl,
+            "propertyEnLabel": prop_en_lbl,
+            "propertyLandmarkId": gmap_car[0] if gmap_car else None,
+            "propertyCatalogId": gmap_car[1] if gmap_car else None,
+            "spot": (int(spot_idx) + 1) if spot_idx is not None else None,
+            "modded": bool(v.get("modded") or perf["engine"] > 0 or perf["boost"] or perf["induction"] or is_chameleon),
+            "activeInWorld": is_active,
+            "tracked": is_active,
+            "trackerKind": tracker_kind,
+            "trackerKindCn": tracker_kind_cn,
+            "tagged": is_tagged,
+            "unregisteredRisk": is_unregistered_risk,
+            "plate": plate_clean,
+            "standout": so_info,
+            "paintFinish": pf_cn,
+            "isChameleon": is_chameleon,
+            "perf": perf,
+            "protection": prot_list,
+            "isPolice": is_police,
+            "repairCost": repair_cost,
+            "damaged": damaged,
+            "fuelPct": int(round(float(cond["fuel"]) * 100)) if cond.get("fuel") is not None else None,
+            "dirtPct": int(round(float(cond["dirt"]) * 100)) if cond.get("dirt") is not None else None,
+            "installedPartsCount": len(v.get("installedParts") or []),
+            "trunkCount": len(v.get("trunk") or []),
+            "isDuplicate": is_dup,
+            "highlights": highlights,
+            "risks": risks,
             "image": pic,
         })
+
+    # 按稀有度（绝版/变色龙优先）→ 个人随身 → 名称排序
+    garage_list.sort(key=lambda x: (
+        0 if x["standout"] else (1 if x["isChameleon"] else 2),
+        0 if x["owner"] != "共享" else 1,
+        x["label"],
+    ))
+
+    dup_summary = []
+    seen_dup: set[str] = set()
+    for c in garage_list:
+        if c["isDuplicate"] and c["model"] not in seen_dup:
+            seen_dup.add(c["model"])
+            dup_summary.append({"label": c["label"], "count": model_counts[c["model"]]})
+
+    total_spots = sum(p["total"] for p in owned_props)
+    free_spots = sum(p["free"] for p in owned_props)
+    empty_garages = [p["label"] for p in owned_props if p["free"] > 0]
+
+    audit = {
+        "totalCars": len(garage_list),
+        "maxVehicles": int(g.get("maxVehicles") or 40),
+        "propertiesOwned": len(owned_props),
+        "totalSpots": total_spots,
+        "freeSpots": free_spots,
+        "emptyGarages": empty_garages,
+        "standoutCount": standout_cnt,
+        "chameleonCount": chameleon_cnt,
+        "hasTrackerCount": has_tracker_cnt,
+        "trackerCarNames": tracker_car_names,
+        "trackerUnlockState": tracker_unlock_state,
+        "unregisteredCount": unregistered_cnt,
+        "unregisteredCarNames": unregistered_car_names,
+        "damagedCount": damaged_cnt,
+        "totalRepairCost": total_repair_cost,
+        "bulletproofCount": bulletproof_cnt,
+        "policeCount": police_cnt,
+        "duplicateModels": dup_summary,
+        "plateClashes": len(g.get("numberClashes") or []),
+        "properties": owned_props,
+        "unownedGarages": unowned_garages,
+        "mappedGarageCount": sum(1 for p in owned_props if p.get("landmarkId")),
+    }
+    return garage_list, audit
+
+
+def inspect_garage_from_save_path(save_path: Path, keys_path: Path) -> dict[str, Any]:
+    """独立只读车库体检入口（兼容旧 save_report.json，无需重新导档即可立即展示）。"""
+    raw = save_path.read_bytes()
+    if _is_jsav(raw):
+        jsav = raw
+    else:
+        det = xboxsave.detect(raw)
+        if det.get("format") == "slayer":
+            raw = xboxsave.unwrap_slayer(raw)
+        keys = xboxsave.parse_keys(keys_path.read_bytes())
+        jsav, _ = xboxsave.decode(raw, keys)
+    _, v_pics = _load_art_maps()
+    garage_list, audit = _extract_garage_deep(jsav, v_pics)
+    return {"ok": True, "garageCount": len(garage_list), "garage": garage_list, "garageAudit": audit}
+
+
+def _extract_vehicles(jsav: bytes, cp: dict[str, Any], v_pics: dict[str, str]) -> dict[str, Any]:
+    garage_list, audit = _extract_garage_deep(jsav, v_pics)
 
     vc = vehicles_compendium.read(jsav)
     v_type = next((t for t in (cp.get("types") or []) if t.get("entries") and "vehicles" in (t["entries"][0].get("counts") or [])), None)
@@ -526,6 +975,7 @@ def _extract_vehicles(jsav: bytes, cp: dict[str, Any], v_pics: dict[str, str]) -
     return {
         "garageCount": len(garage_list),
         "garage": garage_list,
+        "garageAudit": audit,
         "studiedCount": int(vc.get("studiedVehicles") or 0),
         "compendiumPercent": round(float(vc.get("percent") or 0.0), 1),
         "discoveredNames": sorted(set(discovered_names)),
@@ -550,6 +1000,7 @@ def _extract_wardrobe(jsav: bytes, c2: dict[str, Any]) -> dict[str, Any]:
             "ownedClothing": len(owned_clothing),
             "totalInventoryItems": len(ids),
             "categories": sorted(sub_counts.items(), key=lambda kv: -kv[1])[:12],
+            "ownedIds": sorted(f"{i:08x}" for i in ids if i in clothing_meta),
         }
 
     watches_cat = next((c for c in (c2.get("categories") or []) if c.get("key") == "watches"), {})
@@ -695,6 +1146,27 @@ def _apply_169_upstream_mappings(
         if safehouse.house_state(jsav) in ("chapter1", "standing") and 915670 not in matched_ids:
             matched_ids.add(915670)
             matched_details.append({"id": 915670, "category": "藏身处", "enName": "Jason's Keys House"})
+    except Exception:
+        pass
+
+    # 3) 自动勾选玩家已拥有的 10291 车库资产（严格基于 GARAGE_PROP_TO_LANDMARK 已核对映射）
+    try:
+        g_info = garage.read(jsav)
+        for pr in (g_info.get("properties") or []):
+            if not pr.get("owned"):
+                continue
+            pid = str(pr.get("id") or "").lower().removeprefix("0x")
+            gmap = GARAGE_PROP_TO_LANDMARK.get(pid)
+            if not gmap or gmap[1] != 10291:
+                continue
+            lid, _cid, cn_name, _tag = gmap
+            if lid not in matched_ids:
+                matched_ids.add(lid)
+                matched_details.append({
+                    "id": lid,
+                    "category": "车库",
+                    "enName": str(pr.get("label") or cn_name),
+                })
     except Exception:
         pass
 
