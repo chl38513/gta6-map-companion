@@ -145,6 +145,14 @@ SAFEHOUSE_BY_CHAPTER: list[tuple[int, int, str]] = [
     (5, 918720, "第五章藏身处"),
 ]
 
+# save-garage v1.69.1 engine/safehouse.py HOMES 的逐项 open 状态 -> 游民「藏身处」点位 ID
+# (motel=Port Gellhorn/Starlet Motel, bayside=Bayside Apartment, yhotel=Y Hotel)
+SAFEHOUSE_HOME_TO_GAMERSKY: dict[str, tuple[int, str, str]] = {
+    "motel": (918050, "汽车旅馆", "Port Gellhorn Motel / Starlet Motel"),
+    "bayside": (918125, "第三章藏身处", "Bayside Apartment"),
+    "yhotel": (918378, "第四章藏身点", "Y Hotel"),
+}
+
 DRONE_TO_GAMERSKY: dict[str, int] = {
     "hamlet": 917936,
 }
@@ -650,6 +658,47 @@ def _extract_trophies(jsav: bytes, platform: str) -> dict[str, Any]:
     }
 
 
+def _apply_169_upstream_mappings(
+    jsav: bytes,
+    matched_ids: set[int],
+    matched_details: list[dict[str, Any]],
+    category_floors: dict[str, int],
+) -> None:
+    """save-garage v1.69.1 新增模块的有源码依据映射；每个模块独立容错，单个模块异常绝不影响存档导入。"""
+    # 1) engine/moseslist.py：ScriptAmbientObjective(86572177) 中摩西 7 个差事的逐项 Flags/State，
+    #    done = Flags&0x41==0x41 且 State==3，failed = Flags&0x43==0x42 且 State==0（二者互斥）。
+    #    已直达车辆数 = jobsOver - jobsFailed；上游未公开 7 个任务哈希与具体车名的对应，
+    #    故仅作为「摩西差事」(10281, 共 7 点) 的分类保底计数，不猜测单点映射。
+    try:
+        import moseslist
+        sv = fl.Save(jsav)
+        info = moseslist.read_fix(sv) if hasattr(moseslist, "read_fix") else None
+        if info is not None:
+            delivered = max(0, min(7, int(info.get("jobsOver", 0)) - int(info.get("jobsFailed", 0))))
+        else:
+            got = moseslist._look(sv)
+            delivered = max(0, min(7, int(got[1]) - int(got[2]))) if got is not None else 0
+        if delivered > 0:
+            category_floors["10281"] = max(category_floors.get("10281", 0), delivered)
+    except Exception:
+        pass
+
+    # 2) engine/safehouse.py：homes() 的 'open' 表示产权 + 房产行 + 内容标签 + Discovery 全部就绪；
+    #    house_state() 的 'chapter1'/'standing' 表示杰森的房子仍在（未被剧情烧毁或已修复）。
+    try:
+        import safehouse
+        homes = safehouse.homes(jsav)
+        for key, (sid, _cn, en) in SAFEHOUSE_HOME_TO_GAMERSKY.items():
+            if homes.get(key) == "open" and sid not in matched_ids:
+                matched_ids.add(sid)
+                matched_details.append({"id": sid, "category": "藏身处", "enName": en})
+        if safehouse.house_state(jsav) in ("chapter1", "standing") and 915670 not in matched_ids:
+            matched_ids.add(915670)
+            matched_details.append({"id": 915670, "category": "藏身处", "enName": "Jason's Keys House"})
+    except Exception:
+        pass
+
+
 def parse_jsav_and_sync(
     jsav: bytes,
     slot: str,
@@ -755,6 +804,7 @@ def parse_jsav_and_sync(
     _set_floor(10393, int(((c2_by_key.get("kenton") or {}).get("treasures") or {}).get("found") or 0))
     _set_floor(10313, int((act_by_key.get("races") or {}).get("done") or 0))
     _set_floor(10370, int((act_by_key.get("videogames") or {}).get("done") or 0))
+    _apply_169_upstream_mappings(jsav, matched_ids, matched_details, category_floors)
 
     # 4. 合并写入 data/progress.json
     progress_path = DATA_DIR / "progress.json"

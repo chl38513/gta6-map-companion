@@ -20,8 +20,10 @@
     --gold-dark: #c99b38;
     --green: #6ad391;
     --danger: #ff5252;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
     background: var(--bg); color: var(--text);
@@ -42,7 +44,8 @@
     background: rgba(24, 26, 31, 0.96);
     border-right: 1px solid rgba(255,255,255,0.08);
     display: flex; flex-direction: column; z-index: 20;
-    transition: transform 0.22s ease;
+    transition: transform 0.26s var(--ease-out);
+    will-change: transform;
     box-shadow: 4px 0 20px rgba(0,0,0,0.45);
   }
   #sidebar.collapsed { transform: translateX(-326px); }
@@ -155,13 +158,14 @@
   .cat-item.active .cat-item-cnt { color: var(--gold); }
   .cat-item-cnt.all-done { color: var(--green) !important; font-weight: 600; }
 
-  /* 底部悬浮搜索工具条（原版风格） */
+  /* 底部悬浮搜索工具条（原版风格，改用纯 GPU translate3d 平移避让） */
   #bottomBarWrap {
-    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+    position: absolute; left: 50%; bottom: 18px; transform: translate3d(-50%, 0, 0);
     z-index: 18; display: flex; flex-direction: column; align-items: center;
-    transition: left 0.22s ease;
+    transition: transform 0.26s var(--ease-out);
+    will-change: transform;
   }
-  body.sidebar-open #bottomBarWrap { left: calc(50% + 163px); }
+  body.sidebar-open #bottomBarWrap { left: 50%; transform: translate3d(calc(-50% + 163px), 0, 0); }
 
   #searchPopup {
     width: 470px; max-width: calc(100vw - 40px); max-height: 360px;
@@ -220,6 +224,7 @@
   .zoom-controls {
     position: absolute; right: 20px; bottom: 72px; z-index: 15;
     display: flex; flex-direction: column; gap: 8px;
+    transition: right 0.24s var(--ease-out), bottom 0.24s var(--ease-out);
   }
   .zoom-btn {
     width: 40px; height: 40px; border-radius: 8px; border: none;
@@ -547,6 +552,191 @@
   @media (max-width: 768px) and (orientation: portrait) {
     #hqProgressPill { top: calc(56px + env(safe-area-inset-top)); min-width: 210px; font-size: 11.5px; }
   }
+
+  /* 交互式攻略与地图路径抽屉（支持「目录筛选页 ↔ 步骤导航页」两段式 + 手机横竖屏自适应） */
+  #guideDrawer {
+    display: none; position: absolute; top: 14px; right: 14px; bottom: 84px;
+    width: 368px; max-width: 92vw; z-index: 25;
+    background: rgba(20, 22, 28, 0.96); border: 1px solid rgba(240, 192, 90, 0.35);
+    border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,0.65);
+    backdrop-filter: blur(10px); flex-direction: column; overflow: hidden;
+  }
+  #guideDrawer.open { display: flex; }
+  /* 桌面端打开右侧攻略抽屉时，缩放按钮自动左移避让，绝不遮挡 */
+  @media (min-width: 769px) and (min-height: 521px) {
+    body.guide-open .zoom-controls { right: 394px; transition: right 0.18s ease; }
+  }
+  #gdDirView, #gdStepView {
+    display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;
+  }
+  .gd-head {
+    padding: 10px 12px 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;
+  }
+  .gd-head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .gd-title { font-size: 14.5px; font-weight: 700; color: var(--gold); line-height: 1.3; }
+  .gd-sub { font-size: 11px; color: #9aa2b2; }
+  .gd-search-box {
+    display: flex; align-items: center; gap: 6px;
+    background: #14161d; border: 1px solid rgba(255,255,255,0.13); border-radius: 8px; padding: 5px 8px;
+  }
+  .gd-search-box input {
+    flex: 1; min-width: 0; background: none; border: none; outline: none; color: #eef1f7; font-size: 12.5px;
+  }
+  .gd-search-clear {
+    display: none; background: none; border: none; color: #9aa2b2; cursor: pointer; font-size: 12px; padding: 0 2px;
+  }
+  .gd-pills {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  }
+  .gd-pill {
+    background: rgba(255,255,255,0.05); color: #c8cfdd; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 99px; padding: 4px 10px; font-size: 11.5px; line-height: 1.35;
+    white-space: nowrap; cursor: pointer;
+  }
+  .gd-pill.active {
+    background: rgba(240,192,90,0.2); color: var(--gold); border-color: rgba(240,192,90,0.55); font-weight: 700;
+  }
+  .gd-dir-list {
+    flex: 1; overflow-y: auto; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .gd-card {
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 9px 10px; cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  }
+  .gd-card:hover { background: rgba(255,255,255,0.065); border-color: rgba(240,192,90,0.32); }
+  .gd-card.current { border-color: rgba(240,192,90,0.7); background: rgba(240,192,90,0.1); }
+  .gd-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .gd-card-title { font-size: 13px; font-weight: 700; color: #eef1f7; line-height: 1.35; flex: 1; }
+  .gd-card-prog {
+    font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 99px; flex-shrink: 0;
+    background: rgba(255,255,255,0.07); color: #aab2c2;
+  }
+  .gd-card-prog.partial { background: rgba(240,192,90,0.18); color: var(--gold); }
+  .gd-card-prog.done { background: rgba(70,201,123,0.2); color: #7ef0a8; }
+  .gd-card-meta {
+    margin-top: 5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; color: #9aa2b2;
+  }
+  .gd-badge {
+    padding: 2px 6px; border-radius: 4px; font-size: 10.5px; line-height: 1.35; white-space: nowrap;
+    background: rgba(255,255,255,0.06); color: #cfd5e3;
+  }
+  .gd-badge.route { background: rgba(240,192,90,0.15); color: #f5cf76; }
+  .gd-badge.pts { background: rgba(120,175,255,0.14); color: #9ec5ff; }
+
+  /* 步骤视图紧凑顶栏 + 可折叠避坑胶囊 */
+  .gd-nav-bar {
+    padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0;
+  }
+  .gd-back-btn {
+    background: rgba(255,255,255,0.07); color: #e6ebf5; border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 7px; padding: 4px 9px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .gd-back-btn:hover { background: rgba(255,255,255,0.12); }
+  .gd-expand-btn {
+    display: none; background: rgba(240,192,90,0.15); color: var(--gold);
+    border: 1px solid rgba(240,192,90,0.4); border-radius: 7px;
+    padding: 4px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .gd-info-bar {
+    padding: 7px 12px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); flex-shrink: 0;
+  }
+  .gd-warn {
+    margin: 6px 10px 0; padding: 6px 9px; border-radius: 7px;
+    background: rgba(255, 110, 110, 0.13); border: 1px solid rgba(255, 123, 134, 0.36);
+    color: #ffd0d4; font-size: 11.5px; line-height: 1.45; flex-shrink: 0; cursor: pointer;
+  }
+  .gd-warn.collapsed {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .gd-steps { flex: 1; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
+  .gd-step {
+    background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 8px 10px; cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  }
+  .gd-step:hover { background: rgba(255,255,255,0.06); }
+  .gd-step.active {
+    background: rgba(240, 192, 90, 0.12); border-color: rgba(240, 192, 90, 0.65);
+    box-shadow: 0 0 0 1px rgba(240,192,90,0.2);
+  }
+  .gd-step.done { opacity: 0.72; }
+  .gd-step-head { display: flex; align-items: flex-start; gap: 8px; }
+  .gd-num {
+    width: 21px; height: 21px; border-radius: 50%; flex-shrink: 0;
+    background: #f0c05a; color: #14161a; font-weight: 800; font-size: 11.5px;
+    display: flex; align-items: center; justify-content: center; margin-top: 1px;
+  }
+  .gd-step.optional .gd-num { background: #8f7ae6; color: #fff; }
+  .gd-step.done .gd-num { background: #46c97b; color: #0e1612; }
+  .gd-stitle { font-size: 12.5px; font-weight: 700; color: #eef1f7; line-height: 1.35; flex: 1; }
+  .gd-body { margin-top: 5px; padding-left: 29px; font-size: 12px; color: #c8cfdd; line-height: 1.5; white-space: pre-line; }
+  .gd-tip {
+    margin-top: 5px; padding: 5px 7px; border-radius: 6px;
+    background: rgba(240, 192, 90, 0.1); border-left: 3px solid #f0c05a;
+    color: #f6dca0; font-size: 11px; line-height: 1.4;
+  }
+  .gd-actions { margin-top: 6px; padding-left: 29px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .gd-mini-btn {
+    background: rgba(255,255,255,0.07); color: #dce2ee; border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer;
+  }
+  .gd-mini-btn.checked { background: rgba(70,201,123,0.18); border-color: rgba(70,201,123,0.5); color: #7ef0a8; }
+  .gd-foot {
+    padding: 8px 10px; border-top: 1px solid rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0;
+  }
+
+  /* 手机竖屏：目录态 68vh 宽敞好挑；开启攻略后自动收为底部紧凑单步导航卡（点「全部步骤」可展开 64vh），缩放键自动上移到右上侧不遮挡 */
+  @media (max-width: 768px) and (orientation: portrait) {
+    #guideDrawer {
+      top: auto; left: 8px; right: 8px; bottom: calc(62px + env(safe-area-inset-bottom));
+      width: auto; max-width: none; height: 68vh;
+    }
+    .gd-expand-btn { display: inline-flex; align-items: center; }
+    #guideDrawer.step-mode:not(.m-expanded) {
+      height: auto; max-height: 235px;
+    }
+    #guideDrawer.step-mode.m-expanded {
+      height: 64vh;
+    }
+    /* 单步聚焦态：隐藏非当前步骤，并把当前步骤正文限高 3 行（可滚动或点展开看全部） */
+    #guideDrawer.step-mode:not(.m-expanded) .gd-info-bar { display: none; }
+    #guideDrawer.step-mode:not(.m-expanded) .gd-step:not(.active) { display: none; }
+    #guideDrawer.step-mode:not(.m-expanded) .gd-steps { padding: 6px 8px; overflow-y: auto; max-height: 122px; }
+    #guideDrawer.step-mode:not(.m-expanded) .gd-step { padding: 6px 8px; }
+    #guideDrawer.step-mode:not(.m-expanded) .gd-foot { padding: 6px 8px; }
+    body.guide-open .zoom-controls {
+      top: calc(max(10px, env(safe-area-inset-top)) + 76px);
+      bottom: auto;
+      right: 10px;
+    }
+  }
+
+  /* 手机横屏：窄侧栏（256px / 33vw）+ 极简顶栏 + 缩放按钮自动左移避让 */
+  @media (max-height: 520px) and (orientation: landscape) {
+    #guideDrawer {
+      top: max(8px, env(safe-area-inset-top));
+      right: max(8px, env(safe-area-inset-right));
+      bottom: max(8px, env(safe-area-inset-bottom));
+      width: 256px; max-width: 34vw;
+    }
+    .gd-head { padding: 7px 9px 6px; gap: 5px; }
+    .gd-pills { gap: 4px; }
+    .gd-pill { padding: 2px 7px; font-size: 10.5px; }
+    .gd-title { font-size: 13px; }
+    .gd-nav-bar { padding: 5px 8px; }
+    .gd-info-bar { padding: 4px 9px; }
+    .gd-steps, .gd-dir-list { padding: 6px 8px; gap: 5px; }
+    .gd-step, .gd-card { padding: 6px 8px; }
+    .gd-body { padding-left: 0; font-size: 11.5px; }
+    .gd-actions { padding-left: 0; }
+    .gd-foot { padding: 5px 8px; }
+    .gd-foot .bulk-btn { padding: 4px 4px; font-size: 11px; }
+    body.guide-open .zoom-controls {
+      right: calc(min(256px, 34vw) + 16px + env(safe-area-inset-right));
+    }
+  }
   @media (max-height: 520px) and (orientation: landscape) {
     #collapseBtn { display: none !important; }
     #landCatBtn {
@@ -658,10 +848,12 @@
   #mobileTopBar, #mobileNavBar, #mobileMoreMenu, #sidebarBackdrop, #mobileSidebarClose { display: none; }
   @media (max-width: 768px), (max-height: 520px) {
     #sidebarBackdrop {
-      position: absolute; inset: 0; z-index: 19;
-      background: rgba(0, 0, 0, 0.42);
+      display: block; position: absolute; inset: 0; z-index: 19;
+      background: rgba(0, 0, 0, 0.44);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.24s var(--ease-out);
     }
-    body.sidebar-open #sidebarBackdrop { display: block; }
+    body.sidebar-open #sidebarBackdrop { opacity: 1; pointer-events: auto; }
     #mobileSidebarClose {
       display: inline-flex; align-items: center; justify-content: center;
       position: absolute; top: 8px; right: 8px; z-index: 2;
@@ -737,6 +929,114 @@
     .cp-card-wrap { width: 96vw; height: 92vh; }
     .cp-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .cp-img-box { height: 86px; }
+  }
+
+  /* ============ 全局丝滑微交互与 GPU 进出场动画 ============ */
+  @keyframes modalBgIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes modalBgOut { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes modalCardIn {
+    from { opacity: 0; transform: scale(0.95) translate3d(0, 10px, 0); }
+    to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+  }
+  @keyframes modalCardOut {
+    from { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+    to { opacity: 0; transform: scale(0.96) translate3d(0, 8px, 0); }
+  }
+  @keyframes detailDeskIn {
+    from { opacity: 0; transform: translate(-50%, calc(-40% + 12px)) scale(0.96); }
+    to { opacity: 1; transform: translate(-50%, -40%) scale(1); }
+  }
+  @keyframes detailDeskOut {
+    from { opacity: 1; transform: translate(-50%, -40%) scale(1); }
+    to { opacity: 0; transform: translate(-50%, calc(-40% + 10px)) scale(0.97); }
+  }
+  @keyframes sheetUpIn {
+    from { opacity: 0; transform: translate3d(0, 24px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  @keyframes sheetDownOut {
+    from { opacity: 1; transform: translate3d(0, 0, 0); }
+    to { opacity: 0; transform: translate3d(0, 20px, 0); }
+  }
+  @keyframes drawerRightIn {
+    from { opacity: 0; transform: translate3d(22px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  @keyframes drawerRightOut {
+    from { opacity: 1; transform: translate3d(0, 0, 0); }
+    to { opacity: 0; transform: translate3d(18px, 0, 0); }
+  }
+  @keyframes subViewFade {
+    from { opacity: 0; transform: translate3d(0, 6px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  @keyframes checkSpring {
+    0% { transform: scale(0.86); }
+    55% { transform: scale(1.07); }
+    100% { transform: scale(1); }
+  }
+
+  /* 全系按键弹性按压回弹 */
+  .bar-btn, .bulk-btn, .seg-btn, .cat-item, .zoom-btn, .dp-done-btn, .dp-mini-btn, .dp-close,
+  .mnav-btn, .mtb-cat-btn, #landCatBtn, #collapseBtn, #mobileSidebarClose,
+  .gd-pill, .gd-card, .gd-step, .gd-back-btn, .gd-expand-btn, .gd-mini-btn,
+  .trophy-strip, .sp-item, .sm-tab, .sm-btn-xbox, .sm-btn-ps5 {
+    transition: transform 0.16s var(--ease-spring), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+  }
+  .bar-btn:active, .bulk-btn:active, .seg-btn:active, .dp-done-btn:active, .dp-mini-btn:active,
+  .mnav-btn:active, .mtb-cat-btn:active, #landCatBtn:active, #mobileSidebarClose:active,
+  .gd-pill:active, .gd-back-btn:active, .gd-expand-btn:active, .gd-mini-btn:active,
+  .sm-btn-xbox:active, .sm-btn-ps5:active {
+    transform: scale(0.94);
+  }
+  .cat-item:active, .gd-card:active, .gd-step:active, .trophy-strip:active, .sp-item:active {
+    transform: scale(0.975);
+  }
+  .dp-close:active { transform: scale(0.86); }
+  .bar-search, .mtb-search, .gd-search-box {
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .bar-search:focus-within, .mtb-search:focus-within, .gd-search-box:focus-within {
+    border-color: rgba(240, 192, 90, 0.75);
+    box-shadow: 0 0 0 2px rgba(240, 192, 90, 0.16);
+  }
+  .dp-done-btn.done, .gd-mini-btn.checked {
+    animation: checkSpring 0.22s var(--ease-spring);
+  }
+
+  /* 全屏遮罩类大弹窗渐显浮出 */
+  #saveModal.is-entering, #compendiumModal.is-entering, #lanModal.is-entering, #peerModal.is-entering, #updateModal.is-entering {
+    animation: modalBgIn 0.18s ease forwards;
+  }
+  #saveModal.is-closing, #compendiumModal.is-closing, #lanModal.is-closing, #peerModal.is-closing, #updateModal.is-closing {
+    animation: modalBgOut 0.15s ease forwards; pointer-events: none;
+  }
+  #saveModal.is-entering > div, #compendiumModal.is-entering > div, #lanModal.is-entering > div, #peerModal.is-entering > div, #updateModal.is-entering > div {
+    animation: modalCardIn 0.22s var(--ease-out) forwards;
+  }
+  #saveModal.is-closing > div, #compendiumModal.is-closing > div, #lanModal.is-closing > div, #peerModal.is-closing > div, #updateModal.is-closing > div {
+    animation: modalCardOut 0.15s ease forwards;
+  }
+
+  /* 标点详情卡、搜索下拉与攻略抽屉进出场 */
+  #detailPopup.is-entering { animation: detailDeskIn 0.2s var(--ease-out) forwards; }
+  #detailPopup.is-closing { animation: detailDeskOut 0.14s ease forwards; pointer-events: none; }
+  #searchPopup.is-entering, #mobileSearchPopup.is-entering { animation: subViewFade 0.16s var(--ease-out) forwards; }
+  #searchPopup.is-closing, #mobileSearchPopup.is-closing { animation: modalBgOut 0.12s ease forwards; pointer-events: none; }
+  #guideDrawer.is-entering { animation: drawerRightIn 0.22s var(--ease-out) forwards; }
+  #guideDrawer.is-closing { animation: drawerRightOut 0.15s ease forwards; pointer-events: none; }
+  .view-anim { animation: subViewFade 0.16s var(--ease-out); }
+
+  @media (max-width: 768px) {
+    #detailPopup.is-entering { animation: sheetUpIn 0.22s var(--ease-out) forwards; }
+    #detailPopup.is-closing { animation: sheetDownOut 0.15s ease forwards; }
+  }
+  @media (max-width: 768px) and (orientation: portrait) {
+    #guideDrawer.is-entering { animation: sheetUpIn 0.22s var(--ease-out) forwards; }
+    #guideDrawer.is-closing { animation: sheetDownOut 0.15s ease forwards; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 </style>
 </head>
@@ -815,6 +1115,8 @@
       <button class="bar-btn" id="saveModalBtn">🎮 存档档案</button>
       <div class="bar-divider"></div>
       <button class="bar-btn" id="compendiumBtn">📖 图鉴</button>
+      <div class="bar-divider"></div>
+      <button class="bar-btn" id="guideBtn" title="打开图文攻略并在地图显示编号标点与路径">🗺 攻略路线</button>
       <div class="bar-divider" id="lanModalDiv"></div>
       <button class="bar-btn" id="lanModalBtn" title="手机扫码当副屏看地图">📱 手机副屏</button>
       <button class="bar-btn" id="peerSyncBtn" style="display:none;" title="与同一 Wi-Fi 下的电脑端双向同步打卡进度与存档">🔗 同步电脑</button>
@@ -918,11 +1220,54 @@
   <div id="mobileNavBar">
     <button class="mnav-btn" id="mnavSave"><span class="mnav-ico">🎮</span><span class="mnav-txt">档案</span></button>
     <button class="mnav-btn" id="mnavComp"><span class="mnav-ico">📖</span><span class="mnav-txt">图鉴</span></button>
+    <button class="mnav-btn" id="mnavGuide"><span class="mnav-ico">🗺</span><span class="mnav-txt">攻略</span></button>
     <button class="mnav-btn" id="mnavSync" style="display:none;"><span class="mnav-ico" id="mnavSyncIco">🔗</span><span class="mnav-txt" id="mnavSyncTxt">同步电脑</span></button>
-    <button class="mnav-btn" id="mnavMore"><span class="mnav-ico">⋯</span><span class="mnav-txt">更多</span></button>
   </div>
-  <div id="mobileMoreMenu">
-    <button class="mmore-item" id="mmoreUpdate">⬆ 检查软件更新</button>
+
+  <!-- 交互式攻略与地图路径抽屉（两段式：目录筛选页 ↔ 步骤路线页） -->
+  <div id="guideDrawer">
+    <!-- 第一段：攻略目录与筛选页 -->
+    <div id="gdDirView">
+      <div class="gd-head">
+        <div class="gd-head-top">
+          <div>
+            <div class="gd-title">🗺 攻略与收集路线</div>
+            <div class="gd-sub" id="gdDirSub">选择一篇攻略在地图上显示标点与路线</div>
+          </div>
+          <button class="dp-close" id="gdDirCloseBtn" title="关闭攻略面板">✕</button>
+        </div>
+        <div class="gd-search-box">
+          <span style="color:#9aa2b2;font-size:12px;">🔍</span>
+          <input id="gdSearchInput" type="text" placeholder="搜索攻略（如 失踪 / UFO / 集装箱 / 武器）" autocomplete="off" />
+          <button class="gd-search-clear" id="gdSearchClear" title="清空">✕</button>
+        </div>
+        <div class="gd-pills" id="gdCatPills"></div>
+      </div>
+      <div class="gd-dir-list" id="gdDirList"></div>
+    </div>
+
+    <!-- 第二段：当前攻略步骤与地图导航页 -->
+    <div id="gdStepView" style="display:none;">
+      <div class="gd-nav-bar">
+        <button class="gd-back-btn" id="gdBackBtn" title="返回攻略列表切换其他攻略">← 目录</button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="gd-expand-btn" id="gdExpandBtn">☰ 全部步骤</button>
+          <a class="text-link" id="gdSourceLink" href="#" target="_blank" rel="noopener" style="font-size:11.5px;display:none;">原文↗</a>
+          <button class="dp-close" id="gdCloseBtn" title="退出攻略模式并清除地图路线">✕</button>
+        </div>
+      </div>
+      <div class="gd-info-bar">
+        <div class="gd-title" id="gdTitle">🗺 攻略路线</div>
+        <div class="gd-sub" id="gdSub">加载中...</div>
+      </div>
+      <div class="gd-warn collapsed" id="gdWarn" style="display:none;" title="点击展开/收起完整提示"></div>
+      <div class="gd-steps" id="gdSteps"></div>
+      <div class="gd-foot">
+        <button class="bulk-btn" id="gdPrevBtn" style="flex:1;">← 上一步</button>
+        <button class="bulk-btn" id="gdFitBtn" style="flex:1;color:var(--gold);border-color:rgba(240,192,90,0.4);">📍 全路线</button>
+        <button class="bulk-btn" id="gdNextBtn" style="flex:1;">下一步 →</button>
+      </div>
+    </div>
   </div>
 
   <!-- 独立全量图鉴弹窗（载具 / 武器 / 动物） -->
@@ -1462,16 +1807,91 @@
     return list;
   }
 
+  // ============ 通用丝滑进出场动画辅助与地图落点脉冲波纹 ============
+  const _closeTimers = new WeakMap();
+  function openAnimated(el, displayVal = "flex") {
+    if (!el) return;
+    const prev = _closeTimers.get(el);
+    if (prev) { clearTimeout(prev); _closeTimers.delete(el); }
+    const alreadyOpen = el.style.display === displayVal && !el.classList.contains("is-closing");
+    el.classList.remove("is-closing");
+    el.style.display = displayVal;
+    if (!alreadyOpen) {
+      el.classList.remove("is-entering");
+      void el.offsetWidth;
+      el.classList.add("is-entering");
+      setTimeout(() => el.classList.remove("is-entering"), 240);
+    }
+  }
+  function closeAnimated(el, onClosed = null) {
+    if (!el || el.style.display === "none") {
+      if (onClosed) onClosed();
+      return;
+    }
+    const prev = _closeTimers.get(el);
+    if (prev) clearTimeout(prev);
+    el.classList.remove("is-entering");
+    el.classList.add("is-closing");
+    const tid = setTimeout(() => {
+      el.classList.remove("is-closing");
+      el.style.display = "none";
+      _closeTimers.delete(el);
+      if (onClosed) onClosed();
+    }, 155);
+    _closeTimers.set(el, tid);
+  }
+  function flashSubView(el) {
+    if (!el) return;
+    el.classList.remove("view-anim");
+    void el.offsetWidth;
+    el.classList.add("view-anim");
+  }
+
+  let mapPulse = null; // { wx, wy, startMs }
+  function triggerMapPulse(wx, wy) {
+    if (!isFinite(wx) || !isFinite(wy)) return;
+    mapPulse = { wx, wy, startMs: performance.now() };
+    needsRender = true;
+  }
+  function drawMapPulse(w, h) {
+    if (!mapPulse) return;
+    const elapsed = performance.now() - mapPulse.startMs;
+    if (elapsed >= 1850) {
+      mapPulse = null;
+      return;
+    }
+    const [sx, sy] = worldToScreen(mapPulse.wx, mapPulse.wy);
+    if (sx >= -80 && sx <= w + 80 && sy >= -80 && sy <= h + 80) {
+      uiCtx.save();
+      for (let ring = 0; ring < 2; ring++) {
+        const localT = (elapsed - ring * 340) / 1400;
+        if (localT <= 0 || localT >= 1) continue;
+        const ease = 1 - Math.pow(1 - localT, 2.4);
+        const radius = 14 + ease * 38;
+        const alpha = (1 - localT) * 0.72;
+        uiCtx.beginPath();
+        uiCtx.arc(sx, sy, radius, 0, Math.PI * 2);
+        uiCtx.lineWidth = 2.4 - ease * 1.1;
+        uiCtx.strokeStyle = `rgba(240, 192, 90, ${alpha.toFixed(3)})`;
+        uiCtx.stroke();
+      }
+      uiCtx.restore();
+    }
+    needsRender = true;
+  }
+
   function renderFrame() {
     requestAnimationFrame(renderFrame);
 
+    if (mapPulse) needsRender = true;
+
     if (targetCam) {
-      const k = 0.22;
+      const k = 0.24;
       camX += (targetCam.x - camX) * k;
       camY += (targetCam.y - camY) * k;
       camZoom += (targetCam.zoom - camZoom) * k;
       needsRender = true;
-      if (Math.abs(targetCam.x - camX) < 0.5 && Math.abs(targetCam.y - camY) < 0.5 && Math.abs(targetCam.zoom - camZoom) / camZoom < 0.004) {
+      if (Math.abs(targetCam.x - camX) < 0.4 && Math.abs(targetCam.y - camY) < 0.4 && Math.abs(targetCam.zoom - camZoom) / camZoom < 0.003) {
         camX = targetCam.x; camY = targetCam.y; camZoom = targetCam.zoom;
         targetCam = null;
       }
@@ -1591,8 +2011,173 @@
     }
     if (selectedObj) drawMarker(selectedObj, true);
 
+    drawGuideOverlay(w, h);
+    drawMapPulse(w, h);
+
     uiCtx.restore();
     hud.textContent = `${activeLodText} | 显示 ${visList.length} 点`;
+  }
+
+  let guidesCatalog = [];
+  let activeGuide = null;
+  let activeGuideStepIdx = 0;
+  let guideScreenNodes = []; // [{idx, sx, sy, step}]
+  const GUIDE_DONE_KEY = "gta6_guide_done_v1";
+  let guideDoneMap = (() => {
+    try { return JSON.parse(localStorage.getItem(GUIDE_DONE_KEY) || "{}") || {}; } catch { return {}; }
+  })();
+  function saveGuideDone() {
+    try { localStorage.setItem(GUIDE_DONE_KEY, JSON.stringify(guideDoneMap)); } catch {}
+  }
+  function isGuideStepDone(gid, order) {
+    return !!(guideDoneMap[gid] && guideDoneMap[gid][order]);
+  }
+  function toggleGuideStepDone(gid, order) {
+    if (!guideDoneMap[gid]) guideDoneMap[gid] = {};
+    guideDoneMap[gid][order] = !guideDoneMap[gid][order];
+    saveGuideDone();
+  }
+
+  function getGuideStepWorldPos(step, idx, allSteps) {
+    if (step.wx === undefined || step.wy === undefined) {
+      if (step.x == null || step.y == null) return null;
+      const [wx, wy] = lngLatToWorld(step.x, step.y);
+      step.wx = wx; step.wy = wy;
+    }
+    return [step.wx, step.wy];
+  }
+
+  function drawGuideOverlay(w, h) {
+    guideScreenNodes = [];
+    if (!activeGuide || !Array.isArray(activeGuide.steps) || !activeGuide.steps.length) return;
+    const steps = activeGuide.steps;
+    const pts = [];
+    const sameCoordCount = new Map();
+    for (let i = 0; i < steps.length; i++) {
+      const wp = getGuideStepWorldPos(steps[i], i, steps);
+      if (!wp) { pts.push(null); continue; }
+      const [sx0, sy0] = worldToScreen(wp[0], wp[1]);
+      const coordKey = `${steps[i].landmarkId || ""}_${Math.round(wp[0])}_${Math.round(wp[1])}`;
+      const dupIdx = sameCoordCount.get(coordKey) || 0;
+      sameCoordCount.set(coordKey, dupIdx + 1);
+      // 同一地点重复经过（如步骤2与步骤7）做轻微错开，确保两个编号都清晰可见且可点击
+      const sx = sx0 + (dupIdx > 0 ? dupIdx * 24 : 0);
+      const sy = sy0 - (dupIdx > 0 ? dupIdx * 16 : 0);
+      pts.push({ idx: i, sx, sy, step: steps[i] });
+    }
+
+    // 1. 仅当攻略为「有先后顺序的路线」(ordered !== false) 时绘制步骤间带方向箭头的路径连线；自由顺序收集类攻略只标地点不画连线
+    if (activeGuide.ordered !== false) {
+      let prevMain = null;
+      for (let i = 0; i < pts.length; i++) {
+        const cur = pts[i];
+        if (!cur) continue;
+        if (prevMain) {
+          const isOpt = !!cur.step.optional;
+          uiCtx.save();
+          uiCtx.lineCap = "round";
+          uiCtx.lineJoin = "round";
+          // 深色外描边，保证在亮色道路和暗色地形上都清晰可见
+          uiCtx.beginPath();
+          uiCtx.moveTo(prevMain.sx, prevMain.sy);
+          uiCtx.lineTo(cur.sx, cur.sy);
+          uiCtx.setLineDash(isOpt ? [6, 6] : [10, 7]);
+          uiCtx.lineWidth = 5.5;
+          uiCtx.strokeStyle = "rgba(12, 14, 18, 0.85)";
+          uiCtx.stroke();
+          // 金色（主流程）/ 紫色（可选彩蛋）路径主线
+          uiCtx.lineWidth = 2.8;
+          uiCtx.strokeStyle = isOpt ? "#a58bff" : "#f0c05a";
+          uiCtx.stroke();
+          uiCtx.setLineDash([]);
+
+          // 在线段中点绘制方向箭头
+          const dx = cur.sx - prevMain.sx, dy = cur.sy - prevMain.sy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 34) {
+            const mx = (prevMain.sx + cur.sx) / 2;
+            const my = (prevMain.sy + cur.sy) / 2;
+            const ang = Math.atan2(dy, dx);
+            const al = 9;
+            uiCtx.beginPath();
+            uiCtx.moveTo(mx + Math.cos(ang) * 5, my + Math.sin(ang) * 5);
+            uiCtx.lineTo(mx - Math.cos(ang - 0.55) * al, my - Math.sin(ang - 0.55) * al);
+            uiCtx.lineTo(mx - Math.cos(ang + 0.55) * al, my - Math.sin(ang + 0.55) * al);
+            uiCtx.closePath();
+            uiCtx.fillStyle = isOpt ? "#b8a3ff" : "#ffd875";
+            uiCtx.strokeStyle = "#12141a";
+            uiCtx.lineWidth = 1.6;
+            uiCtx.fill();
+            uiCtx.stroke();
+          }
+          uiCtx.restore();
+        }
+        // 可选彩蛋分支不打断主干顺序连接
+        if (!cur.step.optional) prevMain = cur;
+      }
+    }
+
+    // 2. 绘制编号步骤圆点徽章
+    for (const p of pts) {
+      if (!p) continue;
+      guideScreenNodes.push(p);
+      if (p.sx < -40 || p.sx > w + 40 || p.sy < -40 || p.sy > h + 40) continue;
+      const isCur = p.idx === activeGuideStepIdx;
+      const isDone = isGuideStepDone(activeGuide.id, p.step.order);
+      const isOpt = !!p.step.optional;
+      const r = isCur ? 15 : 12.5;
+
+      uiCtx.save();
+      if (isCur) {
+        uiCtx.beginPath();
+        uiCtx.arc(p.sx, p.sy, r + 7, 0, Math.PI * 2);
+        uiCtx.fillStyle = "rgba(240, 192, 90, 0.28)";
+        uiCtx.fill();
+        uiCtx.lineWidth = 2;
+        uiCtx.strokeStyle = "#ffd875";
+        uiCtx.stroke();
+      }
+      uiCtx.beginPath();
+      uiCtx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+      uiCtx.fillStyle = isDone ? "#46c97b" : (isOpt ? "#8f7ae6" : "#f0c05a");
+      uiCtx.fill();
+      uiCtx.lineWidth = 2.4;
+      uiCtx.strokeStyle = isCur ? "#ffffff" : "#14161a";
+      uiCtx.stroke();
+
+      uiCtx.font = `800 ${isCur ? 13 : 11.5}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+      uiCtx.textAlign = "center";
+      uiCtx.textBaseline = "middle";
+      uiCtx.fillStyle = (isOpt && !isDone) ? "#ffffff" : "#12141a";
+      uiCtx.fillText(String(p.step.order), p.sx, p.sy + 0.5);
+
+      // 选中步骤在下方显示简短标题标签
+      if (isCur) {
+        const tag = `步骤 ${p.step.order}: ${p.step.landmarkName || p.step.title}`;
+        uiCtx.font = `700 12px "Microsoft YaHei", sans-serif`;
+        const tw = uiCtx.measureText(tag).width;
+        const bx = p.sx - tw / 2 - 8, by = p.sy + r + 5;
+        uiCtx.fillStyle = "rgba(16, 18, 24, 0.92)";
+        uiCtx.strokeStyle = "rgba(240, 192, 90, 0.7)";
+        uiCtx.lineWidth = 1.2;
+        uiCtx.fillRect(bx, by, tw + 16, 22);
+        uiCtx.strokeRect(bx, by, tw + 16, 22);
+        uiCtx.fillStyle = "#ffe394";
+        uiCtx.textBaseline = "top";
+        uiCtx.fillText(tag, p.sx, by + 4);
+      }
+      uiCtx.restore();
+    }
+  }
+
+  function pickGuideStep(sx, sy, radius = 20) {
+    if (!activeGuide || !guideScreenNodes.length) return -1;
+    let best = -1, bestD = radius;
+    for (const n of guideScreenNodes) {
+      const d = Math.hypot(n.sx - sx, n.sy - sy);
+      if (d <= bestD) { bestD = d; best = n.idx; }
+    }
+    return best;
   }
 
   function drawMarker(lm, isSelected) {
@@ -1819,12 +2404,13 @@
       frag.appendChild(row);
     }
     spList.appendChild(frag);
-    searchPopup.style.display = "flex";
+    openAnimated(searchPopup, "flex");
   }
 
   function openDetail(lm, fly = false) {
     selectedId = lm.id;
     if (fly) targetCam = { x: lm.wx, y: lm.wy, zoom: Math.max(camZoom, 0.45) };
+    triggerMapPulse(lm.wx, lm.wy);
 
     document.getElementById("dpTitle").textContent = lm.name;
     document.getElementById("dpIcon").src = `/api/icon/${lm.cid}.png`;
@@ -1834,6 +2420,7 @@
     document.getElementById("dpCoord").textContent = `ID: ${lm.id} | x=${lm.x.toFixed(4)}, y=${lm.y.toFixed(4)}`;
     document.getElementById("dpLocateBtn").onclick = () => {
       targetCam = { x: lm.wx, y: lm.wy, zoom: Math.max(camZoom, 0.55) };
+      triggerMapPulse(lm.wx, lm.wy);
     };
 
     const doneBtn = document.getElementById("dpDoneBtn");
@@ -1852,7 +2439,7 @@
       needsRender = true;
     };
 
-    detailPopup.style.display = "flex";
+    openAnimated(detailPopup, "flex");
     needsRender = true;
   }
 
@@ -1952,8 +2539,14 @@
     uiCanvas.classList.remove("dragging");
     if (!dragMoved) {
       const rect = uiCanvas.getBoundingClientRect();
-      const hit = pickMarker(e.clientX - rect.left, e.clientY - rect.top);
-      if (hit) openDetail(hit, false);
+      const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+      const gIdx = pickGuideStep(sx, sy, 20);
+      if (gIdx >= 0) {
+        selectGuideStep(gIdx, false);
+      } else {
+        const hit = pickMarker(sx, sy);
+        if (hit) openDetail(hit, false);
+      }
     }
   });
 
@@ -2048,8 +2641,13 @@
         zoomInAtScreenPoint(sx, sy);
       } else {
         lastTapTime = now; lastTapX = sx; lastTapY = sy;
-        const hit = pickMarker(sx, sy, 24);
-        if (hit) openDetail(hit, false);
+        const gIdx = pickGuideStep(sx, sy, 26);
+        if (gIdx >= 0) {
+          selectGuideStep(gIdx, false);
+        } else {
+          const hit = pickMarker(sx, sy, 24);
+          if (hit) openDetail(hit, false);
+        }
       }
     }
     if (e.touches.length === 0) {
@@ -2118,17 +2716,17 @@
   };
 
   searchInput.addEventListener("input", runSearch);
-  searchInput.addEventListener("focus", () => { if (searchInput.value.trim()) searchPopup.style.display = "flex"; });
+  searchInput.addEventListener("focus", () => { if (searchInput.value.trim()) openAnimated(searchPopup, "flex"); });
   searchClear.onclick = () => { searchInput.value = ""; runSearch(); searchInput.focus(); };
-  document.getElementById("spCloseBtn").onclick = () => { searchPopup.style.display = "none"; };
+  document.getElementById("spCloseBtn").onclick = () => { closeAnimated(searchPopup); };
   document.getElementById("spShowAllBtn").onclick = () => {
     if (!lastSearchMatches.length) return;
     searchHighlightIds = new Set(lastSearchMatches.map(l => l.id));
-    searchPopup.style.display = "none";
+    closeAnimated(searchPopup);
     fitLandmarks(lastSearchMatches);
     needsRender = true;
   };
-  document.getElementById("dpClose").onclick = () => { detailPopup.style.display = "none"; selectedId = null; needsRender = true; };
+  document.getElementById("dpClose").onclick = () => { closeAnimated(detailPopup); selectedId = null; needsRender = true; };
   document.getElementById("zoomInBtn").onclick = () => { targetCam = { x: camX, y: camY, zoom: Math.min(8, camZoom * 1.6) }; };
   document.getElementById("zoomOutBtn").onclick = () => { targetCam = { x: camX, y: camY, zoom: Math.max(0.025, camZoom / 1.6) }; };
   document.getElementById("resetBtn").onclick = resetFullView;
@@ -2141,8 +2739,8 @@
     needsRender = true;
   };
   const saveModal = document.getElementById("saveModal");
-  document.getElementById("smClose").onclick = () => { saveModal.style.display = "none"; };
-  saveModal.onclick = (e) => { if (e.target === saveModal) saveModal.style.display = "none"; };
+  document.getElementById("smClose").onclick = () => { closeAnimated(saveModal); };
+  saveModal.onclick = (e) => { if (e.target === saveModal) closeAnimated(saveModal); };
 
   function fmtMoney(n) { return "$" + Number(n || 0).toLocaleString("en-US"); }
 
@@ -2904,6 +3502,7 @@
   }
 
   function openSaveModal(tab = "overview") {
+    const wasOpen = saveModal.style.display === "flex" && !saveModal.classList.contains("is-closing");
     activeSaveTab = tab;
     document.querySelectorAll("#smTabs .sm-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
     const exBtn = document.getElementById("smExtractBtn");
@@ -2911,8 +3510,9 @@
       exBtn.style.borderColor = tab === "extract" ? "var(--gold)" : "";
       exBtn.style.color = tab === "extract" ? "var(--gold)" : "";
     }
-    saveModal.style.display = "flex";
+    openAnimated(saveModal, "flex");
     renderSaveModalBody();
+    if (wasOpen) flashSubView(document.getElementById("smBody"));
   }
 
   document.querySelectorAll("#smTabs .sm-tab").forEach(btn => {
@@ -2924,10 +3524,10 @@
 
   // 局域网手机副屏二维码弹窗
   const lanModal = document.getElementById("lanModal");
-  document.getElementById("lanClose").onclick = () => { lanModal.style.display = "none"; };
-  lanModal.onclick = (e) => { if (e.target === lanModal) lanModal.style.display = "none"; };
+  document.getElementById("lanClose").onclick = () => { closeAnimated(lanModal); };
+  lanModal.onclick = (e) => { if (e.target === lanModal) closeAnimated(lanModal); };
   document.getElementById("lanModalBtn").onclick = async () => {
-    lanModal.style.display = "flex";
+    openAnimated(lanModal, "flex");
     const qrBox = document.getElementById("lanQrBox");
     const urlText = document.getElementById("lanUrlText");
     try {
@@ -2952,12 +3552,12 @@
   // Android App 同步电脑弹窗逻辑
   const peerModal = document.getElementById("peerModal");
   const peerUrlInput = document.getElementById("peerUrlInput");
-  document.getElementById("peerClose").onclick = () => { peerModal.style.display = "none"; };
-  peerModal.onclick = (e) => { if (e.target === peerModal) peerModal.style.display = "none"; };
+  document.getElementById("peerClose").onclick = () => { closeAnimated(peerModal); };
+  peerModal.onclick = (e) => { if (e.target === peerModal) closeAnimated(peerModal); };
   document.getElementById("peerSyncBtn").onclick = () => {
     peerUrlInput.value = peerConfig.peerUrl || "";
     updatePeerUiState();
-    peerModal.style.display = "flex";
+    openAnimated(peerModal, "flex");
   };
   document.getElementById("peerSaveBtn").onclick = async () => {
     const url = peerUrlInput.value.trim();
@@ -3090,8 +3690,8 @@
 
   // 检查 GitHub 最新版本弹窗
   const updateModal = document.getElementById("updateModal");
-  document.getElementById("updClose").onclick = () => { updateModal.style.display = "none"; };
-  updateModal.onclick = (e) => { if (e.target === updateModal) updateModal.style.display = "none"; };
+  document.getElementById("updClose").onclick = () => { closeAnimated(updateModal); };
+  updateModal.onclick = (e) => { if (e.target === updateModal) closeAnimated(updateModal); };
 
   async function checkAppUpdate(openDialog = true) {
     const btn = document.getElementById("checkUpdateBtn");
@@ -3100,7 +3700,7 @@
     if (openDialog) {
       title.textContent = "⬆ 检查软件更新";
       body.innerHTML = "<div style='color:#9aa0ae;'>正在连接 GitHub 查询最新 Release...</div>";
-      updateModal.style.display = "flex";
+      openAnimated(updateModal, "flex");
     }
     try {
       const r = await fetch("/api/check-update", { cache: "no-store" });
@@ -3284,6 +3884,355 @@
 
   document.getElementById("checkUpdateBtn").onclick = () => checkAppUpdate(true);
 
+  // ============ 交互式攻略与地图路径控制（两段式目录 + 手机横竖屏适配） ============
+  const guideDrawer = document.getElementById("guideDrawer");
+  const gdDirView = document.getElementById("gdDirView");
+  const gdStepView = document.getElementById("gdStepView");
+  const gdDirList = document.getElementById("gdDirList");
+  const gdDirSub = document.getElementById("gdDirSub");
+  const gdSearchInput = document.getElementById("gdSearchInput");
+  const gdSearchClear = document.getElementById("gdSearchClear");
+  const gdCatPills = document.getElementById("gdCatPills");
+  const gdStepsEl = document.getElementById("gdSteps");
+  const gdTitleEl = document.getElementById("gdTitle");
+  const gdSubEl = document.getElementById("gdSub");
+  const gdWarnEl = document.getElementById("gdWarn");
+  const gdSourceLink = document.getElementById("gdSourceLink");
+  const gdExpandBtn = document.getElementById("gdExpandBtn");
+
+  let gdActiveCat = "all";
+  let gdMobileExpanded = false;
+
+  const GD_CAT_FILTERS = [
+    { key: "all", label: "全部" },
+    { key: "route", label: "按序路线" },
+    { key: "quest", label: "支线/彩蛋" },
+    { key: "vehicle", label: "稀有载具" },
+    { key: "weapon", label: "武器/差事" },
+    { key: "collect", label: "收集/垂钓" },
+    { key: "todo", label: "未完成" },
+  ];
+
+  function cleanGuideTitle(t) {
+    return String(t || "").replace(/^《给他爱6》|^《GTA6》/i, "").trim();
+  }
+
+  function getGuideDoneStats(g) {
+    const steps = g.steps || [];
+    let done = 0;
+    for (const st of steps) {
+      if (isGuideStepDone(g.id, st.order) || (st.landmarkId && collected.has(st.landmarkId))) done++;
+    }
+    return { done, total: steps.length };
+  }
+
+  function matchGuideCatFilter(g, key) {
+    if (key === "all") return true;
+    if (key === "route") return g.ordered !== false && (g.steps || []).length > 1;
+    if (key === "todo") {
+      const st = getGuideDoneStats(g);
+      return st.total > 0 && st.done < st.total;
+    }
+    const c = (g.category || "") + " " + (g.title || "");
+    if (key === "quest") return /陌生人|怪胎|支线|彩蛋|解谜|任务流程/.test(c);
+    if (key === "vehicle") return /载具|车辆|超跑|皮卡|摩托|飞机|球车|改装/.test(c);
+    if (key === "weapon") return /武器|靶场|珠宝|贷款|差事|帮派|小刀/.test(c);
+    if (key === "collect") {
+      return !matchGuideCatFilter(g, "quest") && !matchGuideCatFilter(g, "vehicle") && !matchGuideCatFilter(g, "weapon");
+    }
+    return true;
+  }
+
+  async function ensureGuidesLoaded() {
+    if (guidesCatalog.length) return;
+    const r = await fetch("/api/guides", { cache: "no-store" });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || "加载攻略失败");
+    guidesCatalog = d.guides || [];
+  }
+
+  function renderGuideCatPills() {
+    gdCatPills.innerHTML = GD_CAT_FILTERS.map(f =>
+      `<button class="gd-pill${gdActiveCat === f.key ? " active" : ""}" data-gcat="${f.key}">${f.label}</button>`
+    ).join("");
+    gdCatPills.querySelectorAll(".gd-pill").forEach(btn => {
+      btn.onclick = () => {
+        gdActiveCat = btn.dataset.gcat;
+        renderGuideCatPills();
+        renderGuideDirectory();
+      };
+    });
+  }
+
+  function renderGuideDirectory() {
+    const kw = (gdSearchInput.value || "").trim().toLowerCase();
+    gdSearchClear.style.display = kw ? "block" : "none";
+
+    const filtered = guidesCatalog.filter(g => {
+      if (!matchGuideCatFilter(g, gdActiveCat)) return false;
+      if (!kw) return true;
+      const hay = `${g.title} ${g.subtitle} ${g.category} ${(g.steps || []).map(s => s.title + " " + s.landmarkName).join(" ")}`.toLowerCase();
+      return hay.includes(kw);
+    });
+
+    let finishedGuides = 0;
+    for (const g of guidesCatalog) {
+      const s = getGuideDoneStats(g);
+      if (s.total > 0 && s.done >= s.total) finishedGuides++;
+    }
+    gdDirSub.textContent = `共 ${guidesCatalog.length} 篇（已完成 ${finishedGuides} 篇） · 当前显示 ${filtered.length} 篇`;
+
+    if (!filtered.length) {
+      gdDirList.innerHTML = `<div style="padding:24px 12px;text-align:center;color:#9aa2b2;font-size:12.5px;">没有找到匹配的攻略，试试切换上方分类标签</div>`;
+      return;
+    }
+
+    gdDirList.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (const g of filtered) {
+      const { done, total } = getGuideDoneStats(g);
+      const allDone = total > 0 && done >= total;
+      const isRoute = g.ordered !== false && total > 1;
+      const modeText = isRoute ? `按序路线 · ${total}步` : (total > 1 ? `自由点位 · ${total}处` : "单点定位");
+      const isCurrent = activeGuide && activeGuide.id === g.id;
+      const pct = total > 0 ? Math.min(100, (done / total) * 100) : 0;
+
+      const card = document.createElement("div");
+      card.className = "gd-card" + (isCurrent ? " current" : "");
+      card.innerHTML = `
+        <div class="gd-card-top">
+          <div class="gd-card-title">${cleanGuideTitle(g.title)}</div>
+          <span class="gd-card-prog ${allDone ? "done" : (done > 0 ? "partial" : "")}">${allDone ? "✓ 已完成" : `${done}/${total}`}</span>
+        </div>
+        <div class="gd-card-meta">
+          <span class="gd-badge">${g.category || "攻略"}</span>
+          <span class="gd-badge ${isRoute ? "route" : "pts"}">${modeText}</span>
+          ${g.chapter ? `<span>${g.chapter}</span>` : ""}
+          ${isCurrent ? `<span style="color:var(--gold);font-weight:700;">● 地图显示中</span>` : ""}
+        </div>
+        <div class="prog-track thin" style="margin-top:6px;height:3px;"><div class="prog-fill" style="width:${pct.toFixed(1)}%"></div></div>
+      `;
+      card.onclick = () => openSpecificGuide(g);
+      frag.appendChild(card);
+    }
+    gdDirList.appendChild(frag);
+  }
+
+  function showGuideDirectoryView() {
+    gdDirView.style.display = "flex";
+    gdStepView.style.display = "none";
+    guideDrawer.classList.remove("step-mode", "m-expanded");
+    renderGuideCatPills();
+    renderGuideDirectory();
+    flashSubView(gdDirView);
+  }
+
+  function updateMobileExpandBtn() {
+    if (!gdExpandBtn || !activeGuide) return;
+    const total = (activeGuide.steps || []).length;
+    gdExpandBtn.textContent = gdMobileExpanded ? "▾ 收起单步" : `☰ 全部(${total})`;
+  }
+
+  function openSpecificGuide(g) {
+    activeGuide = g;
+    activeGuideStepIdx = 0;
+    gdMobileExpanded = false;
+    gdDirView.style.display = "none";
+    gdStepView.style.display = "flex";
+    guideDrawer.classList.add("step-mode");
+    guideDrawer.classList.remove("m-expanded");
+    gdWarnEl.classList.add("collapsed");
+    updateMobileExpandBtn();
+    renderGuideSteps();
+    flashSubView(gdStepView);
+    if ((g.steps || []).length === 1) {
+      selectGuideStep(0, true);
+    } else {
+      fitGuideRoute();
+    }
+  }
+
+  function fitGuideRoute() {
+    if (!activeGuide || !activeGuide.steps.length) return;
+    if (activeGuide.steps.length === 1) {
+      selectGuideStep(0, true);
+      return;
+    }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < activeGuide.steps.length; i++) {
+      const wp = getGuideStepWorldPos(activeGuide.steps[i], i, activeGuide.steps);
+      if (!wp) continue;
+      if (wp[0] < minX) minX = wp[0];
+      if (wp[0] > maxX) maxX = wp[0];
+      if (wp[1] < minY) minY = wp[1];
+      if (wp[1] > maxY) maxY = wp[1];
+    }
+    if (!isFinite(minX)) return;
+    const isPortrait = window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
+    const isShortLand = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+    const drawerW = isPortrait ? 0 : (isShortLand ? Math.min(256, window.innerWidth * 0.34) : 380);
+    const drawerH = isPortrait ? 240 : 100;
+    const availW = Math.max(200, uiCanvas.clientWidth - drawerW - 24);
+    const availH = Math.max(180, uiCanvas.clientHeight - drawerH - 24);
+    const spanX = Math.max(180, (maxX - minX) * 1.45);
+    const spanY = Math.max(180, (maxY - minY) * 1.45);
+    const z = Math.max(0.06, Math.min(0.65, Math.min(availW / spanX, availH / spanY)));
+    // 居中偏移：让路线中心落在未被抽屉遮挡的地图可视区中央
+    const cx = (minX + maxX) / 2 + (drawerW > 0 ? (drawerW / 2) / z : 0);
+    const cy = (minY + maxY) / 2 + (isPortrait ? (drawerH / 3) / z : 0);
+    targetCam = { x: cx, y: cy, zoom: z };
+    needsRender = true;
+  }
+
+  function renderGuideSteps() {
+    if (!activeGuide) return;
+    const { done: doneCnt, total } = getGuideDoneStats(activeGuide);
+    gdTitleEl.textContent = cleanGuideTitle(activeGuide.title);
+    const modeTag = activeGuide.ordered === false ? "自由点位" : (total > 1 ? "按序路线" : "单点定位");
+    gdSubEl.textContent = `${activeGuide.category} · 进度 ${doneCnt}/${total} · ${modeTag}`;
+    updateMobileExpandBtn();
+
+    if (activeGuide.sourceUrl) {
+      gdSourceLink.href = activeGuide.sourceUrl;
+      gdSourceLink.style.display = "inline";
+    } else {
+      gdSourceLink.style.display = "none";
+    }
+    if (activeGuide.warning) {
+      gdWarnEl.textContent = "⚠️ " + activeGuide.warning;
+      gdWarnEl.style.display = "block";
+    } else {
+      gdWarnEl.style.display = "none";
+    }
+
+    gdStepsEl.innerHTML = "";
+    activeGuide.steps.forEach((st, idx) => {
+      const isCur = idx === activeGuideStepIdx;
+      const stepDone = isGuideStepDone(activeGuide.id, st.order);
+      const lmDone = st.landmarkId ? collected.has(st.landmarkId) : false;
+      const done = stepDone || lmDone;
+      const card = document.createElement("div");
+      card.className = "gd-step" + (isCur ? " active" : "") + (st.optional ? " optional" : "") + (done ? " done" : "");
+      card.dataset.sidx = String(idx);
+      card.innerHTML = `
+        <div class="gd-step-head">
+          <div class="gd-num">${done ? "✓" : st.order}</div>
+          <div class="gd-stitle">${st.title} <span style="color:#8d96a8;font-weight:500;font-size:11px;">(${idx + 1}/${total})</span></div>
+        </div>
+        <div class="gd-body">${st.summary}${st.tip ? `<div class="gd-tip">💡 ${st.tip}</div>` : ""}</div>
+        <div class="gd-actions">
+          <button class="gd-mini-btn ${stepDone ? "checked" : ""}" data-act="toggle-step">${stepDone ? "✓ 本步已做" : "☐ 记为已做"}</button>
+          ${st.landmarkId ? `<button class="gd-mini-btn ${lmDone ? "checked" : ""}" data-act="toggle-lm">${lmDone ? "📍 标点已完成" : "📍 同步标点完成"}</button>` : ""}
+        </div>`;
+      card.onclick = (ev) => {
+        const actBtn = ev.target.closest("button[data-act]");
+        if (actBtn) {
+          ev.stopPropagation();
+          const act = actBtn.dataset.act;
+          if (act === "toggle-step") {
+            toggleGuideStepDone(activeGuide.id, st.order);
+            renderGuideSteps();
+            needsRender = true;
+          } else if (act === "toggle-lm" && st.landmarkId) {
+            if (collected.has(st.landmarkId)) collected.delete(st.landmarkId);
+            else collected.add(st.landmarkId);
+            saveProgress();
+            renderCatalogSidebar();
+            renderGuideSteps();
+            needsRender = true;
+          }
+          return;
+        }
+        // 在手机展开全列表时点某一步，自动收起回单步聚焦卡并飞跃定位，方便看地图
+        if (gdMobileExpanded && window.innerWidth <= 768 && window.innerHeight > window.innerWidth) {
+          gdMobileExpanded = false;
+          guideDrawer.classList.remove("m-expanded");
+        }
+        selectGuideStep(idx, true);
+      };
+      gdStepsEl.appendChild(card);
+    });
+    const activeCard = gdStepsEl.querySelector(".gd-step.active");
+    if (activeCard) activeCard.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function selectGuideStep(idx, fly = true) {
+    if (!activeGuide || !activeGuide.steps.length) return;
+    activeGuideStepIdx = Math.max(0, Math.min(activeGuide.steps.length - 1, idx));
+    renderGuideSteps();
+    const st = activeGuide.steps[activeGuideStepIdx];
+    const wp = getGuideStepWorldPos(st, activeGuideStepIdx, activeGuide.steps);
+    if (wp) triggerMapPulse(wp[0], wp[1]);
+    if (fly && wp) {
+      const z = Math.max(camZoom, 0.35);
+      const isPortrait = window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
+      const isShortLand = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+      const dx = isPortrait ? 0 : ((isShortLand ? Math.min(256, window.innerWidth * 0.34) : 368) / 2) / z;
+      const dy = isPortrait ? 90 / z : 0;
+      targetCam = { x: wp[0] + dx, y: wp[1] + dy, zoom: z };
+    }
+    needsRender = true;
+  }
+
+  async function openGuideDrawer() {
+    try {
+      await ensureGuidesLoaded();
+      if (!guidesCatalog.length) { alert("暂无可用攻略。"); return; }
+      closeSidebarIfOpen();
+      closeAnimated(detailPopup);
+      const prev = _closeTimers.get(guideDrawer);
+      if (prev) { clearTimeout(prev); _closeTimers.delete(guideDrawer); }
+      guideDrawer.classList.remove("is-closing");
+      guideDrawer.classList.add("open", "is-entering");
+      setTimeout(() => guideDrawer.classList.remove("is-entering"), 240);
+      document.body.classList.add("guide-open");
+      if (activeGuide) {
+        gdDirView.style.display = "none";
+        gdStepView.style.display = "flex";
+        guideDrawer.classList.add("step-mode");
+        renderGuideSteps();
+      } else {
+        showGuideDirectoryView();
+      }
+    } catch (e) {
+      alert("加载攻略失败：" + e.message);
+    }
+  }
+
+  function closeGuideDrawer() {
+    activeGuide = null;
+    guideScreenNodes = [];
+    gdMobileExpanded = false;
+    document.body.classList.remove("guide-open");
+    needsRender = true;
+    guideDrawer.classList.remove("is-entering");
+    guideDrawer.classList.add("is-closing");
+    const tid = setTimeout(() => {
+      guideDrawer.classList.remove("open", "step-mode", "m-expanded", "is-closing");
+      _closeTimers.delete(guideDrawer);
+    }, 155);
+    _closeTimers.set(guideDrawer, tid);
+  }
+
+  gdWarnEl.onclick = () => gdWarnEl.classList.toggle("collapsed");
+  gdSearchInput.addEventListener("input", renderGuideDirectory);
+  gdSearchClear.onclick = () => { gdSearchInput.value = ""; renderGuideDirectory(); gdSearchInput.focus(); };
+  document.getElementById("gdBackBtn").onclick = showGuideDirectoryView;
+  document.getElementById("gdDirCloseBtn").onclick = closeGuideDrawer;
+  document.getElementById("gdCloseBtn").onclick = closeGuideDrawer;
+  gdExpandBtn.onclick = () => {
+    gdMobileExpanded = !gdMobileExpanded;
+    guideDrawer.classList.toggle("m-expanded", gdMobileExpanded);
+    updateMobileExpandBtn();
+    const activeCard = gdStepsEl.querySelector(".gd-step.active");
+    if (activeCard) activeCard.scrollIntoView({ block: "nearest" });
+  };
+  document.getElementById("gdPrevBtn").onclick = () => selectGuideStep(activeGuideStepIdx - 1, true);
+  document.getElementById("gdNextBtn").onclick = () => selectGuideStep(activeGuideStepIdx + 1, true);
+  document.getElementById("gdFitBtn").onclick = fitGuideRoute;
+  const guideBtn = document.getElementById("guideBtn");
+  if (guideBtn) guideBtn.onclick = () => guideDrawer.classList.contains("open") ? closeGuideDrawer() : openGuideDrawer();
+
   // ============ 独立全量图鉴弹窗（载具 / 武器 / 动物） ============
   const compendiumModal = document.getElementById("compendiumModal");
   let compendiumData = null;
@@ -3292,8 +4241,8 @@
   let cpCatFilter = "all";
   let cpLimit = 120;
 
-  document.getElementById("cpClose").onclick = () => { compendiumModal.style.display = "none"; };
-  compendiumModal.onclick = (e) => { if (e.target === compendiumModal) compendiumModal.style.display = "none"; };
+  document.getElementById("cpClose").onclick = () => { closeAnimated(compendiumModal); };
+  compendiumModal.onclick = (e) => { if (e.target === compendiumModal) closeAnimated(compendiumModal); };
   document.getElementById("compendiumBtn").onclick = () => openCompendiumModal("vehicles");
 
   async function openCompendiumModal(tab = "vehicles") {
@@ -3302,7 +4251,7 @@
     cpCatFilter = "all";
     cpLimit = 120;
     document.getElementById("cpSearchInput").value = "";
-    compendiumModal.style.display = "flex";
+    openAnimated(compendiumModal, "flex");
     document.getElementById("cpBody").innerHTML = "<div style='color:#9aa0ae;padding:24px;text-align:center;'>正在加载全量图鉴...</div>";
     try {
       const r = await fetch("/api/compendium", { cache: "no-store" });
@@ -3333,6 +4282,7 @@
     const sel = document.getElementById("cpCatSelect");
     sel.innerHTML = `<option value="all">全部分类 (${cats.length})</option>` + cats.map(c => `<option value="${c}">${c}</option>`).join("");
     renderCompendiumBody();
+    flashSubView(document.getElementById("cpBody"));
   }
 
   function renderCompendiumBody() {
@@ -3430,38 +4380,23 @@
   const mSearchInput = document.getElementById("mobileSearchInput");
   const mSearchClear = document.getElementById("mobileSearchClear");
   const mSearchPopup = document.getElementById("mobileSearchPopup");
-  const mMoreMenu = document.getElementById("mobileMoreMenu");
 
   document.getElementById("mobileCatBtn").onclick = () => {
-    mMoreMenu.style.display = "none";
     collapseBtn.click();
   };
   document.getElementById("mnavSave").onclick = () => {
-    mMoreMenu.style.display = "none";
     openSaveModal(saveReport && saveReport.slot ? "overview" : "extract");
   };
   document.getElementById("mnavComp").onclick = () => {
-    mMoreMenu.style.display = "none";
     openCompendiumModal("vehicles");
   };
+  document.getElementById("mnavGuide").onclick = () => {
+    guideDrawer.classList.contains("open") ? closeGuideDrawer() : openGuideDrawer();
+  };
   document.getElementById("mnavSync").onclick = () => {
-    mMoreMenu.style.display = "none";
     if (isAndroid) {
       document.getElementById("peerSyncBtn").click();
     }
-  };
-  document.getElementById("mnavMore").onclick = (e) => {
-    e.stopPropagation();
-    mMoreMenu.style.display = mMoreMenu.style.display === "flex" ? "none" : "flex";
-  };
-  document.addEventListener("click", (e) => {
-    if (mMoreMenu.style.display === "flex" && !mMoreMenu.contains(e.target) && e.target.id !== "mnavMore") {
-      mMoreMenu.style.display = "none";
-    }
-  });
-  document.getElementById("mmoreUpdate").onclick = () => {
-    mMoreMenu.style.display = "none";
-    checkAppUpdate(true);
   };
 
   function runMobileSearch() {
@@ -3469,7 +4404,7 @@
     mSearchClear.style.display = kw ? "block" : "none";
     searchInput.value = mSearchInput.value;
     if (!kw) {
-      mSearchPopup.style.display = "none";
+      closeAnimated(mSearchPopup);
       searchHighlightIds = null;
       needsRender = true;
       return;
@@ -3496,20 +4431,20 @@
         saveSelectedCats();
         renderCatalogSidebar();
         openDetail(lm, true);
-        mSearchPopup.style.display = "none";
+        closeAnimated(mSearchPopup);
       };
       frag.appendChild(row);
     }
     mspList.appendChild(frag);
-    mSearchPopup.style.display = "flex";
+    openAnimated(mSearchPopup, "flex");
   }
   mSearchInput.addEventListener("input", runMobileSearch);
   mSearchClear.onclick = () => { mSearchInput.value = ""; runMobileSearch(); };
-  document.getElementById("mspCloseBtn").onclick = () => { mSearchPopup.style.display = "none"; };
+  document.getElementById("mspCloseBtn").onclick = () => { closeAnimated(mSearchPopup); };
   document.getElementById("mspShowAllBtn").onclick = () => {
     if (!lastSearchMatches.length) return;
     searchHighlightIds = new Set(lastSearchMatches.map(l => l.id));
-    mSearchPopup.style.display = "none";
+    closeAnimated(mSearchPopup);
     fitLandmarks(lastSearchMatches);
     needsRender = true;
   };

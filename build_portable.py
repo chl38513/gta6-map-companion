@@ -41,6 +41,7 @@ CORE_FILES = [
     "qr_svg.py",
     "compendium_catalog.py",
     "compendium_i18n.py",
+    "guides_catalog.py",
     "animal_images_map.json",
     "sync_data.py",
     "download_hq.py",

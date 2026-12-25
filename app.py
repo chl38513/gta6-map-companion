@@ -1202,6 +1202,19 @@ def make_handler(state: MapState):
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
+            if path == "/api/guides":
+                try:
+                    if str(BASE_DIR) not in sys.path:
+                        sys.path.insert(0, str(BASE_DIR))
+                    import guides_catalog
+                    guides_catalog.DATA_DIR = DATA_DIR
+                    payload = guides_catalog.build_guides_payload()
+                    self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                except Exception as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
             self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:

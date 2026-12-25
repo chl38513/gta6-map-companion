@@ -1,6 +1,7 @@
 # 个人存档、解密密钥、本地待办与个人进度（切勿提交到公开仓库）
 TODO.md
 待处理问题.md
+攻略导入汇总表.xlsx
 saves/
 **/keys.json
 data/progress.json
