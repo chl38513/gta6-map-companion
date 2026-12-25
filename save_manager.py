@@ -246,29 +246,53 @@ def parse_save_file(save_path: str | Path, merge_existing: bool = True) -> dict[
 
 
 def _merge_progress_json(incoming_raw: bytes) -> int:
-    """将压缩包中的 progress.json 与本机进度做并集合并，返回合并后总勾选数。"""
+    """将压缩包中的 progress.json 与本机进度做并集合并（含个人自定义便签插旗 LWW 合并），返回合并后总勾选数。"""
     try:
         inc = json.loads(incoming_raw.decode("utf-8"))
         inc_ids = {int(x) for x in (inc.get("collectedIds") or [])}
+        inc_pins = inc.get("customPins") if isinstance(inc.get("customPins"), list) else []
     except Exception:
         return 0
-    if not inc_ids:
+    if not inc_ids and not inc_pins:
         return 0
     prog_path = DATA_DIR / "progress.json"
     cur_ids: set[int] = set()
+    cur_ops: dict = {}
+    cur_pins: list[dict] = []
     if prog_path.exists():
         try:
             cur = json.loads(prog_path.read_text(encoding="utf-8"))
             cur_ids = {int(x) for x in (cur.get("collectedIds") or [])}
+            if isinstance(cur.get("ops"), dict):
+                cur_ops = dict(cur["ops"])
+            if isinstance(cur.get("customPins"), list):
+                cur_pins = list(cur["customPins"])
         except Exception:
             cur_ids = set()
     merged = sorted(cur_ids | inc_ids)
+    now_ms = int(time.time() * 1000)
+    for i in inc_ids:
+        if str(i) not in cur_ops:
+            cur_ops[str(i)] = [1, now_ms]
+    pin_map: dict[str, dict] = {}
+    for p in cur_pins:
+        if isinstance(p, dict) and p.get("id"):
+            pin_map[str(p["id"])] = dict(p)
+    for p in inc_pins:
+        if not isinstance(p, dict) or not p.get("id"):
+            continue
+        pid = str(p["id"])
+        ex = pin_map.get(pid)
+        if ex is None or int(p.get("updatedAt") or 0) > int(ex.get("updatedAt") or 0):
+            pin_map[pid] = dict(p)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     payload = {
         "count": len(merged),
         "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "rev": int(time.time() * 1000),
+        "rev": now_ms,
         "collectedIds": merged,
+        "ops": cur_ops,
+        "customPins": list(pin_map.values()),
     }
     tmp = prog_path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

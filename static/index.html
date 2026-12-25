@@ -406,6 +406,29 @@
     font-size: 13px; line-height: 1.65; color: var(--text);
     white-space: pre-wrap; border-top: 1px solid var(--border); padding-top: 10px;
   }
+  .dp-guides {
+    margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .dp-guides-lbl {
+    font-size: 11px; font-weight: 700; color: var(--muted);
+    display: flex; align-items: center; gap: 5px;
+  }
+  .dp-guide-chip {
+    background: var(--active-bg); border: 1px solid var(--active-border); color: var(--text-strong);
+    border-radius: 8px; padding: 6px 9px; font-size: 12px; text-align: left; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    transition: transform 0.14s var(--ease-spring), filter 0.14s ease;
+  }
+  .dp-guide-chip:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .dp-guide-chip-sub { font-size: 11px; color: var(--gold); flex-shrink: 0; font-weight: 600; }
+  .sm-jump-btn {
+    background: var(--active-bg); color: var(--gold); border: 1px solid var(--active-border);
+    border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+    transition: transform 0.14s var(--ease-spring), filter 0.14s ease;
+  }
+  .sm-jump-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
 
   .dp-foot {
     padding: 10px 15px 13px; border-top: 1px solid rgba(255,255,255,0.08);
@@ -1003,9 +1026,22 @@
   }
   .cp-badge.done { background: rgba(24, 92, 56, 0.9); color: #7ef2a6; }
   .cp-badge.studied { background: rgba(128, 92, 20, 0.92); color: #ffe08a; }
-  .cp-info { padding: 8px 10px 9px; }
+  .cp-info { padding: 8px 10px 9px; display: flex; flex-direction: column; flex: 1; }
   .cp-name { font-size: 12.5px; font-weight: 600; color: var(--text-strong); line-height: 1.35; word-break: break-word; }
   .cp-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .cp-foot { margin-top: auto; padding-top: 7px; display: flex; align-items: center; gap: 5px; }
+  .cp-loc-btn {
+    width: 100%; border-radius: 7px; padding: 4px 8px; font-size: 11px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    transition: transform 0.14s var(--ease-spring), filter 0.14s ease, background-color 0.14s ease;
+  }
+  .cp-loc-btn.exact {
+    background: var(--active-bg); color: var(--gold); border: 1px solid var(--active-border);
+  }
+  .cp-loc-btn.area {
+    background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+  }
+  .cp-loc-btn:hover { filter: brightness(1.12); transform: translateY(-1px); color: var(--text-strong); }
 
   /* 手机竖屏专属：顶部悬浮搜索栏 + 底部 4 格均分导航栏（默认隐藏，仅竖屏显示） */
   #mobileTopBar, #mobileNavBar, #mobileMoreMenu, #sidebarBackdrop, #mobileSidebarClose { display: none; }
@@ -1332,8 +1368,269 @@
     transition: opacity 0.16s ease, transform 0.18s var(--ease-out);
   }
   #hotkeyToast.show { opacity: 1; transform: translate3d(-50%, 0, 0); }
+
+  /* ============ 智能扫图浮动巡航条 (#sweepBar) ============ */
+  #sweepBar {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 22; display: none; align-items: center; gap: 8px;
+    max-width: calc(100vw - 380px);
+    background: var(--glass-strong);
+    backdrop-filter: blur(18px) saturate(145%); -webkit-backdrop-filter: blur(18px) saturate(145%);
+    border: 1px solid rgba(75, 227, 255, 0.45);
+    border-radius: 14px; padding: 7px 11px;
+    box-shadow: var(--glass-shadow), 0 0 22px rgba(75, 227, 255, 0.14);
+    transition: left 0.26s var(--ease-out);
+  }
+  body.sidebar-open #sweepBar { left: calc(50% + 170px); }
+  .sw-badge {
+    font-size: 11px; font-weight: 800; color: #09131a; background: #4be3ff;
+    padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+  }
+  .sw-info { min-width: 0; display: flex; flex-direction: column; gap: 1px; max-width: 240px; }
+  .sw-name { font-size: 12.5px; font-weight: 700; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sw-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sw-acts { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .sw-primary {
+    background: var(--green); color: #0a1b12; border: none; border-radius: 8px;
+    padding: 5px 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .sw-primary:hover { filter: brightness(1.08); }
+  @media (max-width: 768px) {
+    #sweepBar, body.sidebar-open #sweepBar {
+      left: 10px; right: 10px; transform: none; max-width: none;
+      top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+      flex-wrap: wrap; padding: 7px 9px; gap: 6px;
+    }
+    .sw-info { flex: 1; max-width: none; }
+  }
+
+  /* ============ 桌面「置顶小地图」与「极简悬浮小图标」模式 + 切换动画 ============ */
+  @keyframes miniMapReveal {
+    from { opacity: 0.45; transform: scale(0.92); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes miniBarDrop {
+    from { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.94); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  }
+  @keyframes iconBubblePop {
+    0% { opacity: 0; transform: scale(0.45) rotate(-18deg); }
+    65% { opacity: 1; transform: scale(1.08) rotate(3deg); }
+    100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  }
+  @keyframes iconPulseRing {
+    0% { transform: scale(0.95); opacity: 0.65; }
+    100% { transform: scale(1.38); opacity: 0; }
+  }
+  #app.view-animating { animation: miniMapReveal 0.24s var(--ease-out) both; }
+
+  #miniMapBar, #miniRoutePill, #miniIconOverlay { display: none; }
+
+  body.minimap-mode #sidebar,
+  body.minimap-mode #bottomBarWrap,
+  body.minimap-mode #guideDrawer,
+  body.minimap-mode #detailPopup,
+  body.minimap-mode #sweepBar,
+  body.minimap-mode #hud,
+  body.minimap-mode #hqProgressPill,
+  body.minimap-mode #landCatBtn,
+  body.minimap-mode #mobileTopBar,
+  body.minimap-mode #mobileNavBar {
+    display: none !important;
+  }
+  body.minimap-mode #miniMapBar {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 42;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 5px 7px; border-radius: 12px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px) saturate(145%); -webkit-backdrop-filter: blur(16px) saturate(145%);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.42);
+    animation: miniBarDrop 0.22s var(--ease-out) both;
+  }
+  body.minimap-mode .zoom-controls {
+    right: 8px; bottom: 8px; transform: scale(0.84); transform-origin: right bottom;
+  }
+  body.minimap-mode #miniRoutePill.show {
+    position: absolute; left: 8px; right: 50px; bottom: 8px; z-index: 42;
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 8px; border-radius: 11px;
+    background: var(--glass-strong);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--active-border);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.42);
+    animation: miniBarDrop 0.2s var(--ease-out) both;
+  }
+  .mrp-title {
+    flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--text-strong);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mp-mode-pill {
+    font-size: 11px; font-weight: 800; color: var(--gold);
+    background: var(--active-bg); border: 1px solid var(--active-border);
+    padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .mp-head-acts { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .mp-ico-btn {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 3px 7px; font-size: 11px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+    transition: transform 0.14s var(--ease-spring), background-color 0.14s ease, color 0.14s ease;
+  }
+  .mp-ico-btn:hover { background: var(--card-2); color: var(--text-strong); }
+  .mp-ico-btn:active { transform: scale(0.93); }
+  .mp-ico-btn.active { background: var(--active-bg); border-color: var(--active-border); color: var(--gold); }
+
+  /* 极简悬浮小图标模式（无边框小圆徽章，原生壳或浏览器均带平滑缩放动效） */
+  body.icon-mode #sidebar,
+  body.icon-mode #bottomBarWrap,
+  body.icon-mode #guideDrawer,
+  body.icon-mode #detailPopup,
+  body.icon-mode #sweepBar,
+  body.icon-mode #hud,
+  body.icon-mode .zoom-controls,
+  body.icon-mode #hqProgressPill,
+  body.icon-mode #landCatBtn,
+  body.icon-mode #mobileTopBar,
+  body.icon-mode #mobileNavBar,
+  body.icon-mode #miniMapBar,
+  body.icon-mode #miniRoutePill {
+    display: none !important;
+  }
+  body.icon-mode.native-host #mapWrap { visibility: hidden; }
+  body.icon-mode #miniIconOverlay {
+    position: absolute; inset: 0; z-index: 60;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent;
+    pointer-events: none;
+  }
+  body.icon-mode:not(.native-host) #miniIconOverlay {
+    inset: auto 20px 20px auto; width: 68px; height: 68px;
+  }
+  #miniIconBtn {
+    pointer-events: auto; position: relative;
+    width: 58px; height: 58px; border-radius: 18px;
+    background: radial-gradient(circle at 30% 25%, #2b3145 0%, #141720 100%);
+    border: 1.5px solid var(--active-border);
+    color: var(--gold); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,255,255,0.18);
+    animation: iconBubblePop 0.26s var(--ease-spring) both;
+    transition: transform 0.16s var(--ease-spring), border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  #miniIconBtn::after {
+    content: ""; position: absolute; inset: -3px; border-radius: 20px;
+    border: 1.5px solid var(--gold); opacity: 0; pointer-events: none;
+  }
+  #miniIconBtn:hover {
+    transform: scale(1.06);
+    border-color: var(--gold);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.65), 0 0 18px rgba(245,190,88,0.28);
+  }
+  #miniIconBtn:hover::after { animation: iconPulseRing 0.9s ease-out infinite; }
+  #miniIconBtn:active { transform: scale(0.92); }
+  .mib-tag { font-size: 9.5px; font-weight: 800; letter-spacing: 0.4px; color: #f6e7c1; line-height: 1; }
+  html[data-theme="vice"] #miniIconBtn { background: radial-gradient(circle at 30% 25%, #371c52 0%, #150c24 100%); }
+  html[data-theme="light"] #miniIconBtn { background: radial-gradient(circle at 30% 25%, #ffffff 0%, #e5ecf6 100%); }
+  html[data-theme="light"] .mib-tag { color: var(--text-strong); }
+
+  /* ============ 个人自定义标点 / 便签插旗弹窗 (#pinModal & #myPinsModal) ============ */
+  #pinModal, #myPinsModal {
+    position: absolute; inset: 0; z-index: 41;
+    background: rgba(8, 10, 15, 0.68); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center;
+  }
+  .pin-colors { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+  .pin-color-dot {
+    width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.28);
+    transition: transform 0.14s var(--ease-spring), border-color 0.14s ease;
+  }
+  .pin-color-dot:hover { transform: scale(1.12); }
+  .pin-color-dot.active { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 0 2px var(--gold); }
+  .pin-icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 6px 0 10px; }
+  .pin-ico-chip {
+    background: var(--card); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 6px 4px; font-size: 11px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    transition: all 0.14s ease;
+  }
+  .pin-ico-chip.active { background: var(--active-bg); border-color: var(--active-border); color: var(--gold); }
+  .pin-textarea {
+    width: 100%; min-height: 76px; resize: vertical;
+    background: var(--surface-sub); color: var(--text-strong);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-family: inherit; font-size: 12.5px; line-height: 1.5; outline: none;
+  }
+  .pin-textarea:focus { border-color: var(--gold); }
+  .mypin-list { display: flex; flex-direction: column; gap: 7px; max-height: 54vh; overflow-y: auto; }
+  .mypin-row {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 11px; display: flex; align-items: flex-start; gap: 9px; cursor: pointer;
+    transition: border-color 0.14s ease, transform 0.14s var(--ease-out);
+  }
+  .mypin-row:hover { border-color: var(--active-border); transform: translateY(-1px); }
+  .mypin-dot { width: 11px; height: 11px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+
+  /* ============ 存档同步战报 + 章节进度条 + 易错过预警卡片 ============ */
+  .ov-panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 11px 13px; margin-bottom: 12px;
+  }
+  .ov-panel.warn { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.06); }
+  .ov-panel.diff { border-color: rgba(69, 223, 151, 0.42); background: rgba(69, 223, 151, 0.055); }
+  .ov-panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .ov-panel-title {
+    font-size: 13px; font-weight: 800; color: var(--text-strong);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .ch-stepper { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+  .ch-node {
+    background: var(--surface-sub); border: 1px solid var(--border); border-radius: 9px;
+    padding: 7px 6px; text-align: center;
+  }
+  .ch-node.done { border-color: rgba(69, 223, 151, 0.45); }
+  .ch-node.cur { border-color: var(--active-border); background: var(--active-bg); }
+  .ch-node-num { font-size: 11.5px; font-weight: 800; color: var(--text-strong); }
+  .ch-node.cur .ch-node-num { color: var(--gold); }
+  .ch-node.done .ch-node-num { color: var(--green); }
+  .ch-node-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .ch-node-opt { font-size: 10px; color: var(--gold); margin-top: 2px; font-weight: 700; }
+  .miss-list { display: flex; flex-direction: column; gap: 6px; }
+  .miss-row {
+    background: var(--surface-sub); border: 1px solid var(--border); border-radius: 9px;
+    padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .miss-row.urgent { border-color: rgba(255, 92, 108, 0.48); background: rgba(255, 92, 108, 0.08); }
+  .miss-tag {
+    font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-right: 5px;
+    background: rgba(245, 158, 11, 0.2); color: var(--gold);
+  }
+  .miss-tag.urgent { background: rgba(255, 92, 108, 0.22); color: #ff7b86; }
+  .miss-tag.ok { background: rgba(69, 223, 151, 0.2); color: var(--green); }
+  .miss-tag.later { background: var(--card-2); color: var(--muted); }
+  .diff-kpis { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .diff-pill {
+    font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    background: rgba(69, 223, 151, 0.16); color: var(--green); border: 1px solid rgba(69, 223, 151, 0.35);
+  }
+  .diff-pill.gold { background: var(--active-bg); color: var(--gold); border-color: var(--active-border); }
+  .diff-spark-wrap {
+    margin-top: 8px; padding: 7px 10px; border-radius: 9px;
+    background: var(--surface-sub); border: 1px solid var(--border);
+  }
+  .gd-badge.miss { background: rgba(255, 92, 108, 0.18); color: #ff8590; border: 1px solid rgba(255, 92, 108, 0.35); }
+  .gd-badge.ch-lock { background: var(--card-2); color: var(--muted); }
+  .gd-badge.ch-ok { background: rgba(69, 223, 151, 0.14); color: var(--green); }
+  @media (max-width: 620px) { .ch-stepper { grid-template-columns: repeat(3, 1fr); } }
+
   @media (max-width: 768px), (hover: none) {
-    .kbd-hint, #shortcutHelpBtn { display: none !important; }
+    .kbd-hint, #shortcutHelpBtn, .desktop-only-btn { display: none !important; }
   }
   @media (max-width: 620px) {
     .sc-body { grid-template-columns: 1fr; }
@@ -1420,6 +1717,22 @@
           <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span class="btn-lbl">同步最新</span>
         </button>
       </div>
+      <div class="bulk-row" style="margin-top:6px;">
+        <button class="bulk-btn" id="sweepPlanBtn" title="按最短路径规划当前已选分类的未完成点位扫图路线 (P)">
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="15" r="2"/><path d="M6.4 17.5L11 7M13.3 6.5l4.6 6.8"/></svg>智能扫图
+        </button>
+        <button class="bulk-btn" id="nearestTodoBtn" title="直接飞往离当前视野最近的未完成点位 (N)">
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg>最近未完
+        </button>
+      </div>
+      <div class="bulk-row" style="margin-top:6px;">
+        <button class="bulk-btn" id="myPinsBtn" title="管理你的自定义便签插旗（右键地图或手机长按可直接插旗）">
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M5 3v18M5 4h11l-2.5 4.5L16 13H5"/></svg><span class="btn-lbl" id="myPinsBtnLbl">我的便签 (0)</span>
+        </button>
+        <button class="bulk-btn" id="dropPinCenterBtn" title="在当前地图画面中心快速插一面个人便签旗">
+          <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>快速插旗
+        </button>
+      </div>
     </div>
 
     <div id="catalogScroll"></div>
@@ -1452,6 +1765,9 @@
       <div class="bar-divider" id="lanModalDiv"></div>
       <button class="bar-btn" id="lanModalBtn" title="手机扫码当副屏看地图 (Q)">
         <svg class="ui-ico" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg><span>手机副屏</span>
+      </button>
+      <button class="bar-btn desktop-only-btn" id="miniMapBtn" title="切换置顶小地图模式，支持继续缩为悬浮小图标 (B 或 F2)">
+        <svg class="ui-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="8" height="6" rx="1"/></svg><span>小地图</span>
       </button>
       <button class="bar-btn" id="peerSyncBtn" style="display:none;" title="与同一 Wi-Fi 下的电脑端双向同步打卡进度与存档">
         <svg class="ui-ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l2-2a5 5 0 0 0-7.07-7.07l-1.15 1.14"/><path d="M14 11a5 5 0 0 0-7.54-.54l-2 2a5 5 0 0 0 7.07 7.07l1.14-1.14"/></svg><span class="btn-lbl">同步电脑</span>
@@ -1496,6 +1812,7 @@
       <div class="dp-meta" id="dpMeta"></div>
       <div class="dp-loc" id="dpLoc"></div>
       <div class="dp-desc" id="dpDesc"></div>
+      <div class="dp-guides" id="dpGuideLinks" style="display:none;"></div>
     </div>
     <div class="dp-foot">
       <span class="dp-coord" id="dpCoord"></span>
@@ -1631,6 +1948,9 @@
           <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>目录
         </button>
         <div style="display:flex;align-items:center;gap:6px;">
+          <button class="dp-mini-btn desktop-only-btn" id="gdMiniBtn" title="切换置顶小地图模式 (B)" style="font-size:11px;padding:3px 7px;">
+            <svg class="ui-ico sm" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="8" height="6" rx="1"/></svg>小地图
+          </button>
           <button class="gd-expand-btn" id="gdExpandBtn" style="gap:4px;">
             <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="btn-lbl">全部步骤</span>
           </button>
@@ -1825,9 +2145,104 @@
           <div class="sc-row"><span>攻略上一步 / 下一步</span><span class="sc-keys"><kbd class="kbd-key">,</kbd><kbd class="kbd-key">.</kbd></span></div>
           <div class="sc-row"><span>攻略当前步记为已做</span><span class="sc-keys"><kbd class="kbd-key">M</kbd></span></div>
           <div class="sc-row"><span>全路线视野 / 返回目录</span><span class="sc-keys"><kbd class="kbd-key">V</kbd><span class="sc-sep">/</span><kbd class="kbd-key">⌫</kbd></span></div>
+          <div class="sc-row"><span>智能扫图 / 最近未完成点</span><span class="sc-keys"><kbd class="kbd-key">P</kbd><span class="sc-sep">/</span><kbd class="kbd-key">N</kbd></span></div>
+          <div class="sc-row"><span>置顶小地图 / 缩为小图标</span><span class="sc-keys"><kbd class="kbd-key">B</kbd><span class="sc-sep">或</span><kbd class="kbd-key">F2</kbd></span></div>
+          <div class="sc-row"><span>个人便签插旗（地图空白处）</span><span class="sc-keys"><kbd class="kbd-key">右键地图</kbd></span></div>
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- 个人自定义标点 / 便签插旗编辑弹窗 -->
+  <div id="pinModal">
+    <div class="lan-card" style="width:400px;max-width:94vw;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <span style="font-size:15px;font-weight:700;color:var(--text-strong);display:inline-flex;align-items:center;gap:7px;">
+          <svg class="ui-ico lg" style="color:var(--gold);" viewBox="0 0 24 24"><path d="M5 3v18M5 4h11l-2.5 4.5L16 13H5"/></svg>
+          <span id="pinModalTitle">新建个人便签插旗</span>
+        </span>
+        <button class="dp-close" id="pinClose">✕</button>
+      </div>
+      <div id="pinCoordHint" style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">位置参考：-</div>
+      <input id="pinTitleInput" type="text" class="sm-input" placeholder="输入标题（如：稀有车刷新点 / 待回访支线）" style="width:100%;font-size:13px;padding:7px 10px;margin-bottom:8px;" maxlength="80" />
+      <textarea id="pinNoteInput" class="pin-textarea" placeholder="补充备注（可选，支持多端与迁移包自动同步）" maxlength="600"></textarea>
+      <div style="font-size:11px;color:var(--muted);margin-top:8px;">旗帜颜色</div>
+      <div class="pin-colors" id="pinColors"></div>
+      <div style="font-size:11px;color:var(--muted);">图标样式</div>
+      <div class="pin-icons" id="pinIcons"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;">
+        <button class="dp-mini-btn" id="pinDeleteBtn" style="color:var(--danger);border-color:rgba(255,92,108,0.4);display:none;">删除插旗</button>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button class="dp-mini-btn" id="pinCancelBtn">取消</button>
+          <button class="sm-btn-xbox" id="pinSaveBtn" style="padding:7px 16px;">保存插旗</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 我的便签列表管理弹窗 -->
+  <div id="myPinsModal">
+    <div class="lan-card" style="width:450px;max-width:94vw;text-align:left;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-size:15px;font-weight:700;color:var(--text-strong);display:inline-flex;align-items:center;gap:7px;">
+          <svg class="ui-ico lg" style="color:var(--gold);" viewBox="0 0 24 24"><path d="M5 3v18M5 4h11l-2.5 4.5L16 13H5"/></svg>
+          <span>我的个人便签插旗</span>
+        </span>
+        <button class="dp-close" id="myPinsClose">✕</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+        <button class="dp-mini-btn" id="toggleShowPinsBtn" style="color:var(--gold);border-color:var(--active-border);">地图显示插旗：开</button>
+        <button class="dp-mini-btn" id="myPinsAddBtn" style="color:var(--green);border-color:rgba(69,223,151,0.4);">+ 在当前地图中心插旗</button>
+      </div>
+      <div class="mypin-list" id="myPinsList"></div>
+      <div class="lan-tip" style="margin-top:10px;">提示：桌面端在地图任意位置<b>右键</b>、手机端<b>长按地图</b>即可随时插旗，便签数据自动同步到手机副屏与导出迁移包。</div>
+    </div>
+  </div>
+
+  <!-- 智能扫图浮动巡航条 -->
+  <div id="sweepBar">
+    <span class="sw-badge" id="swProgress">扫图 1/1</span>
+    <div class="sw-info">
+      <div class="sw-name" id="swName">目标点位</div>
+      <div class="sw-sub" id="swSub">区域参考</div>
+    </div>
+    <div class="sw-acts">
+      <button class="sw-primary" id="swDoneNextBtn" title="标记当前点完成并飞往下一站">
+        <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>打卡并下一站
+      </button>
+      <button class="dp-mini-btn" id="swPrevBtn" title="上一站 (,)">←</button>
+      <button class="dp-mini-btn" id="swNextBtn" title="跳过/下一站 (.)">→</button>
+      <button class="dp-mini-btn" id="swFitBtn" title="查看整条扫图路线 (V)">全路线</button>
+      <button class="dp-mini-btn desktop-only-btn" id="swMiniBtn" title="切到置顶小地图模式 (B)">小地图</button>
+      <button class="dp-close" id="swCloseBtn" title="结束智能扫图">✕</button>
+    </div>
+  </div>
+
+  <!-- 桌面置顶小地图浮动工具条 + 极简路线条 + 悬浮小图标 -->
+  <div id="miniMapBar">
+    <span class="mp-mode-pill" id="mmBadge">
+      <svg class="ui-ico sm" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><path d="M9 3v15M15 6v15"/></svg>小地图
+    </span>
+    <div class="mp-head-acts">
+      <button class="mp-ico-btn" id="mmToIconBtn" title="继续缩小为悬浮小图标">
+        <svg class="ui-ico sm" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>小图标
+      </button>
+      <button class="mp-ico-btn active" id="mmTopMostBtn" title="切换窗口置顶 (Always-on-Top)">置顶</button>
+      <button class="mp-ico-btn" id="mmOpacityBtn" title="循环切换小地图透明度 (100% / 88% / 74%)">100%</button>
+      <button class="mp-ico-btn" id="mmRestoreBtn" title="还原完整大地图窗口 (B 或 Esc)" style="color:var(--gold);border-color:var(--active-border);">大图</button>
+    </div>
+  </div>
+  <div id="miniRoutePill">
+    <button class="mp-ico-btn" id="mrpPrev" title="上一步/站">←</button>
+    <span class="mrp-title" id="mrpTitle">路线导航</span>
+    <button class="mp-ico-btn active" id="mrpDone" title="标记已完成">✓</button>
+    <button class="mp-ico-btn" id="mrpNext" title="下一步/站">→</button>
+  </div>
+  <div id="miniIconOverlay">
+    <button id="miniIconBtn" title="单击展开小地图 · 按住拖动位置 · 右键还原大地图">
+      <svg class="ui-ico lg" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><path d="M9 3v15M15 6v15"/></svg>
+      <span class="mib-tag">地图</span>
+    </button>
   </div>
 
   <div id="hotkeyToast"></div>
@@ -1840,9 +2255,21 @@
 (() => {
   const STORAGE_DONE = "gta6_collected_ids_v1";
   let collected = new Set();
+  let customPins = []; // [{id, x, y, title, note, color, icon, updatedAt, deleted}]
+  let showCustomPins = true;
+  let saveHistory = [];
 
   let lastProgressKey = "";
   let savingProgress = false;
+
+  function activeCustomPins() {
+    return customPins.filter(p => p && !p.deleted);
+  }
+
+  function updateMyPinsCounter() {
+    const lbl = document.getElementById("myPinsBtnLbl");
+    if (lbl) lbl.textContent = `我的便签 (${activeCustomPins().length})`;
+  }
 
   async function loadProgress() {
     try {
@@ -1850,9 +2277,13 @@
       const data = await r.json();
       const fileIds = Array.isArray(data.collectedIds) ? data.collectedIds : [];
       collected = new Set(fileIds);
-      lastProgressKey = `${data.rev || 0}|${data.updatedAt || ""}|${fileIds.length}`;
+      customPins = Array.isArray(data.customPins) ? data.customPins : [];
+      const activePinCnt = activeCustomPins().length;
+      lastProgressKey = `${data.rev || 0}|${data.updatedAt || ""}|${fileIds.length}|${activePinCnt}`;
+      updateMyPinsCounter();
     } catch {
       collected = new Set();
+      customPins = [];
     }
   }
 
@@ -1863,12 +2294,13 @@
       const r = await fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ collectedIds: arr }),
+        body: JSON.stringify({ collectedIds: arr, customPins }),
       });
       const res = await r.json().catch(() => null);
       if (res && res.rev) {
-        lastProgressKey = `${res.rev}|${arr.length}`;
+        lastProgressKey = `${res.rev}|${arr.length}|${activeCustomPins().length}`;
       }
+      updateMyPinsCounter();
       if (isAndroid && peerConfig.peerUrl) {
         setTimeout(() => runPeerSync(true), 150);
       }
@@ -1964,7 +2396,9 @@
         const r = await fetch("/api/progress", { cache: "no-store" });
         const data = await r.json();
         const fileIds = Array.isArray(data.collectedIds) ? data.collectedIds : [];
-        const key = `${data.rev || 0}|${data.updatedAt || ""}|${fileIds.length}`;
+        const filePins = Array.isArray(data.customPins) ? data.customPins : [];
+        const activePinCnt = filePins.filter(p => p && !p.deleted).length;
+        const key = `${data.rev || 0}|${data.updatedAt || ""}|${fileIds.length}|${activePinCnt}`;
         if (key === lastProgressKey) return;
         // 避免与刚完成的本地保存重复刷新
         if (data.rev && lastProgressKey.startsWith(`${data.rev}|`)) {
@@ -1973,6 +2407,8 @@
         }
         lastProgressKey = key;
         collected = new Set(fileIds);
+        customPins = filePins;
+        updateMyPinsCounter();
         renderCatalogSidebar();
         if (selectedId !== null && detailPopup.style.display === "flex") {
           const doneBtn = document.getElementById("dpDoneBtn");
@@ -2071,6 +2507,12 @@
       originX + worldSize * (lng / 360),
       originY - worldSize * Math.asinh(Math.tan(lat * Math.PI / 180)) / (2 * Math.PI),
     ];
+  }
+
+  function worldToLngLat(wx, wy) {
+    const lng = ((wx - originX) / worldSize) * 360;
+    const lat = Math.atan(Math.sinh(((originY - wy) * 2 * Math.PI) / worldSize)) * (180 / Math.PI);
+    return [lng, lat];
   }
 
   function worldToScreen(wx, wy) {
@@ -2487,6 +2929,8 @@
     if (selectedObj) drawMarker(selectedObj, true);
 
     drawGuideOverlay(w, h);
+    drawSweepOverlay(w, h);
+    drawCustomPins(w, h);
     drawMapPulse(w, h);
 
     uiCtx.restore();
@@ -2892,6 +3336,32 @@
     document.getElementById("dpMeta").textContent = `${lm.grp ? lm.grp + " → " : ""}${lm.cat}`;
     document.getElementById("dpLoc").textContent = `位置参考：${lm.nearText}`;
     document.getElementById("dpDesc").textContent = cleanHtml(lm.desc) || "（页面暂无补充说明）";
+    const dpGuidesEl = document.getElementById("dpGuideLinks");
+    if (dpGuidesEl) {
+      const refs = landmarkGuideIndex.get(lm.id) || [];
+      if (refs.length) {
+        dpGuidesEl.style.display = "flex";
+        dpGuidesEl.innerHTML = `<div class="dp-guides-lbl">${lineIco("route", "sm")}<span>所属互动攻略（点击直达对应步骤）</span></div>` +
+          refs.map((r, i) => `
+            <button class="dp-guide-chip" data-gr="${i}">
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cleanGuideTitle(r.guide.title)}</span>
+              <span class="dp-guide-chip-sub">第 ${r.step.order} 步 →</span>
+            </button>`).join("");
+        dpGuidesEl.querySelectorAll(".dp-guide-chip").forEach(btn => {
+          btn.onclick = async () => {
+            const ref = refs[Number(btn.dataset.gr)];
+            if (!ref) return;
+            closeAnimated(detailPopup);
+            await openGuideDrawer();
+            openSpecificGuide(ref.guide, false);
+            selectGuideStep(ref.stepIdx, true);
+          };
+        });
+      } else {
+        dpGuidesEl.style.display = "none";
+        dpGuidesEl.innerHTML = "";
+      }
+    }
     document.getElementById("dpCoord").textContent = `ID: ${lm.id} | x=${lm.x.toFixed(4)}, y=${lm.y.toFixed(4)}`;
     document.getElementById("dpLocateBtn").onclick = () => {
       targetCam = { x: lm.wx, y: lm.wy, zoom: Math.max(camZoom, 0.55) };
@@ -2907,14 +3377,17 @@
     updateDoneBtn();
     doneBtn.onclick = () => {
       if (collected.has(lm.id)) collected.delete(lm.id);
-      else collected.add(lm.id);
+      else { collected.add(lm.id); lastDonePos = [lm.wx, lm.wy]; }
       saveProgress();
       updateDoneBtn();
       renderCatalogSidebar();
+      if (typeof renderSweepBar === "function") renderSweepBar();
+      if (typeof renderMiniPrompter === "function") renderMiniPrompter();
       needsRender = true;
     };
 
     openAnimated(detailPopup, "flex");
+    if (typeof renderMiniPrompter === "function") renderMiniPrompter();
     needsRender = true;
   }
 
@@ -2991,6 +3464,17 @@
     }
     const rect = uiCanvas.getBoundingClientRect();
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const hitPin = pickCustomPin(mx, my);
+    if (hitPin) {
+      hoveredId = null;
+      uiCanvas.style.cursor = "pointer";
+      tooltip.textContent = `[便签] ${hitPin.title}${hitPin.note ? " · " + hitPin.note.slice(0, 26) : ""}`;
+      tooltip.style.left = (mx + 14) + "px";
+      tooltip.style.top = (my - 14) + "px";
+      tooltip.style.display = "block";
+      needsRender = true;
+      return;
+    }
     const hit = pickMarker(mx, my);
     if (hit) {
       hoveredId = hit.id;
@@ -3016,13 +3500,31 @@
       const rect = uiCanvas.getBoundingClientRect();
       const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
       const gIdx = pickGuideStep(sx, sy, 20);
+      const swIdx = gIdx < 0 ? pickSweepStep(sx, sy, 20) : -1;
+      const pinHit = (gIdx < 0 && swIdx < 0) ? pickCustomPin(sx, sy, 18) : null;
       if (gIdx >= 0) {
         selectGuideStep(gIdx, false);
+      } else if (swIdx >= 0) {
+        selectSweepStep(swIdx, true);
+      } else if (pinHit) {
+        openPinEditor(pinHit);
       } else {
         const hit = pickMarker(sx, sy);
         if (hit) openDetail(hit, false);
       }
     }
+  });
+
+  // 桌面端右键地图空白处快速插旗
+  uiCanvas.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    const rect = uiCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    const hitPin = pickCustomPin(sx, sy, 18);
+    if (hitPin) { openPinEditor(hitPin); return; }
+    const [wx, wy] = screenToWorld(sx, sy);
+    const [lng, lat] = worldToLngLat(wx, wy);
+    openPinEditor(null, lng, lat);
   });
 
   uiCanvas.addEventListener("wheel", e => {
@@ -3043,6 +3545,12 @@
   let tLastX = 0, tLastY = 0;
   let pinchDist0 = 0, pinchZoom0 = 0, pinchMidW = [0, 0];
   let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+  let longPressTimer = null;
+  let longPressFired = false;
+
+  function clearLongPress() {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+  }
 
   function zoomInAtScreenPoint(sx, sy) {
     const [wx, wy] = screenToWorld(sx, sy);
@@ -3057,6 +3565,8 @@
   });
 
   uiCanvas.addEventListener("touchstart", e => {
+    clearLongPress();
+    longPressFired = false;
     if (e.touches.length === 1) {
       e.preventDefault();
       touchMode = "pan";
@@ -3064,6 +3574,16 @@
       tLastX = e.touches[0].clientX;
       tLastY = e.touches[0].clientY;
       targetCam = null;
+      const startX = tLastX, startY = tLastY;
+      longPressTimer = setTimeout(() => {
+        if (!touchMoved && touchMode === "pan") {
+          longPressFired = true;
+          const rect = uiCanvas.getBoundingClientRect();
+          const [wx, wy] = screenToWorld(startX - rect.left, startY - rect.top);
+          const [lng, lat] = worldToLngLat(wx, wy);
+          openPinEditor(null, lng, lat);
+        }
+      }, 560);
     } else if (e.touches.length === 2) {
       e.preventDefault();
       touchMode = "pinch";
@@ -3084,13 +3604,14 @@
       e.preventDefault();
       const t = e.touches[0];
       const dx = t.clientX - tLastX, dy = t.clientY - tLastY;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) touchMoved = true;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) { touchMoved = true; clearLongPress(); }
       camX -= dx / camZoom;
       camY -= dy / camZoom;
       tLastX = t.clientX;
       tLastY = t.clientY;
       needsRender = true;
     } else if (touchMode === "pinch" && e.touches.length === 2) {
+      clearLongPress();
       e.preventDefault();
       const a = e.touches[0], b = e.touches[1];
       const dist = Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
@@ -3106,6 +3627,8 @@
   }, { passive: false });
 
   uiCanvas.addEventListener("touchend", e => {
+    clearLongPress();
+    if (longPressFired) { longPressFired = false; touchMode = null; return; }
     if (touchMode === "pan" && !touchMoved && e.changedTouches.length === 1) {
       const t = e.changedTouches[0];
       const rect = uiCanvas.getBoundingClientRect();
@@ -3117,8 +3640,11 @@
       } else {
         lastTapTime = now; lastTapX = sx; lastTapY = sy;
         const gIdx = pickGuideStep(sx, sy, 26);
+        const pinHit = gIdx < 0 ? pickCustomPin(sx, sy, 24) : null;
         if (gIdx >= 0) {
           selectGuideStep(gIdx, false);
+        } else if (pinHit) {
+          openPinEditor(pinHit);
         } else {
           const hit = pickMarker(sx, sy, 24);
           if (hit) openDetail(hit, false);
@@ -3261,8 +3787,113 @@
       paw: `<ellipse cx="12" cy="15.5" rx="4" ry="3.2"/><circle cx="6.5" cy="10.5" r="1.6"/><circle cx="10" cy="7.8" r="1.6"/><circle cx="14" cy="7.8" r="1.6"/><circle cx="17.5" cy="10.5" r="1.6"/>`,
       check: `<path d="M20 6L9 17l-5-5"/>`,
       upload: `<path d="M12 15V3m0 0l-4 4m4-4l4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>`,
+      route: `<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H12a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3"/>`,
+      compass: `<circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/>`,
+      book: `<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2V4z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8V4z"/>`,
+      pip: `<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="8" height="6" rx="1"/>`,
+      pinTop: `<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76z"/>`,
     };
     return `<svg class="ui-ico${cls ? " " + cls : ""}" viewBox="0 0 24 24">${p[name] || p.check}</svg>`;
+  }
+
+  // ============ 存档总览清单 & 成就/奖杯 → 地图分类「一键清剩余点」映射 ============
+  const CARD_CAT_IDS = [10375,10376,10377,10378,10379,10380,10381,10382,10383,10384,10385,10386,10387,10388,10389,10390,10391,10392];
+  const SCAN_CAT_IDS = [10292, 10294, 10293, 10368, 10373];
+  const ACTIVITY_CAT_IDS = [10313, 10314, 10315, 10317, 10318, 10319, 10322, 10323, 10369, 10370];
+
+  const CHECKLIST_JUMP_MAP = {
+    "可选任务/支线完成": { catIds: [10359, 10360] },
+    "帮派作业点清除": { catIds: [10285] },
+    "银行差事全清": { catIds: [10286, 10287] },
+    "银行金库攻破": { catIds: [10286, 10287] },
+    "发薪日贷款差事": { catIds: [10288] },
+    "珠宝/典当行差事": { catIds: [10289, 10336] },
+    "便利店/小店打劫": { catIds: [10346] },
+    "肯顿宝藏套装": { catIds: [10298, 10393] },
+    "收藏卡套装集齐": { catIds: CARD_CAT_IDS },
+    "AI 爽窥扫描": { catIds: SCAN_CAT_IDS },
+    "水下发现": { catIds: [10295] },
+    "杂志/书籍/漫画": { catIds: [10299, 10300] },
+    "冥想点完成": { catIds: [10302] },
+    "火烈鸟摧毁 / 独特歌单 (1)": { catIds: [10303] },
+    "火烈鸟摧毁 / 独特歌单 (2)": { catIds: [10367] },
+    "造型/手表发现": { catIds: [10304] },
+    "独特竞速赛获胜": { catIds: [10313] },
+    "竞速挑战金牌": { catIds: [10313] },
+    "靶场挑战金牌": { catIds: [10314] },
+    "街机电子游戏体验": { catIds: [10370] },
+    "台球对手击败": { catIds: [10369] },
+    "迷你高尔夫场地体验": { catIds: [10319] },
+    "篮球框投篮": { catIds: [10310] },
+    "无人机计时赛": { catIds: [10315] },
+    "特技跳跃": { catIds: [10316, 10312] },
+    "布雷特目标牌组": { catIds: [10374] },
+    "基础载具图鉴": { compendiumTab: "vehicles" },
+    "标准武器图鉴": { compendiumTab: "weapons" },
+    "动物图鉴": { compendiumTab: "animals" },
+  };
+
+  const TROPHY_JUMP_MAP = {
+    stick_fiddler: { catIds: [10370] },
+    fair_game: { catIds: [10374] },
+    whip_it_good: { compendiumTab: "vehicles" },
+    cunning_stunts: { catIds: [10316, 10312] },
+    top_fun: { catIds: [10315] },
+    earn_cash_not_kudos: { catIds: [10313] },
+    positive_mental_attitude: { catIds: [10302] },
+    maximum_withdrawal: { catIds: [10286, 10287] },
+    the_shootist: { catIds: [10314] },
+    baited_my_tackle: { catIds: [10322] },
+    this_was_no_boat_accident: { catIds: [10298] },
+    strangers_and_freaks: { catIds: [10360, 10359] },
+    supply_and_demand: { catIds: [10282] },
+    dont_touch_my_deck: { catIds: CARD_CAT_IDS },
+    you_wainker: { catIds: SCAN_CAT_IDS },
+    retail_therapy: { catIds: [10346] },
+    sneakthief: { catIds: [10289] },
+    pest_control: { catIds: [10285] },
+    little_boxes: { catIds: [10291] },
+    master_of_none: { catIds: ACTIVITY_CAT_IDS },
+    the_truth_is_out_there: { catIds: [10362] },
+  };
+
+  function jumpToSaveTarget(target, label) {
+    if (!target) return;
+    if (target.compendiumTab) {
+      closeAnimated(saveModal);
+      openCompendiumModal(target.compendiumTab);
+      return;
+    }
+    const validIds = new Set();
+    if (mapData && mapData.groups) {
+      for (const g of mapData.groups) for (const c of g.catalogs) validIds.add(c.id);
+    }
+    const cats = (target.catIds || []).filter(id => validIds.has(id));
+    if (!cats.length) {
+      showHotkeyToast("地图暂无该项对应的分类点位");
+      return;
+    }
+    closeAnimated(saveModal);
+    closeAnimated(detailPopup);
+    searchHighlightIds = null;
+    selectedCats.clear();
+    for (const id of cats) selectedCats.add(id);
+    saveSelectedCats();
+    statusFilter = "todo";
+    document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "todo"));
+    renderCatalogSidebar();
+    const todoList = allLandmarks.filter(lm => selectedCats.has(lm.cid) && !collected.has(lm.id));
+    const allInCats = allLandmarks.filter(lm => selectedCats.has(lm.cid));
+    if (todoList.length) {
+      fitLandmarks(todoList);
+      showHotkeyToast(`已切至「${label}」剩余 ${todoList.length} 点 · 按 P 可规划扫图路线`);
+    } else if (allInCats.length) {
+      statusFilter = "all";
+      document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "all"));
+      fitLandmarks(allInCats);
+      showHotkeyToast(`「${label}」地图标点已全部完成（共 ${allInCats.length} 点）`);
+    }
+    needsRender = true;
   }
 
   function svgIcon(kind, size = 16) {
@@ -3325,14 +3956,61 @@
     const isXbox = (rep.platform || "xbox") === "xbox";
 
     if (activeSaveTab === "overview") {
-      const rows = (rep.checklist || []).map(row => {
+      const diffHtml = buildSessionDiffHtml(rep);
+      const chapterMissHtml = buildChapterMissableHtml(rep);
+      const checklist = rep.checklist || [];
+      const rows = checklist.map((row, idx) => {
         const valStr = row.unit === "percent" ? `${Number(row.value).toFixed(1)}%` : (row.of ? `${row.value} / ${row.of}` : `${row.value}`);
+        const jmp = CHECKLIST_JUMP_MAP[row.label];
+        const jmpHtml = (!row.done && jmp)
+          ? `<button class="sm-jump-btn" data-ovjmp="${idx}" title="${jmp.compendiumTab ? "前往对应图鉴查看缺项" : "关闭弹窗并仅展示该项未完成地图点位"}">${jmp.compendiumTab ? lineIco("book", "sm") + "看图鉴" : lineIco("pin", "sm") + "清剩余点"}</button>`
+          : "";
         return `<div class="sm-row${row.done ? " done" : ""}">
-          <div class="sm-row-top"><span class="sm-row-name">${row.label}</span><span class="sm-row-val">${valStr} (${row.percent}%)</span></div>
+          <div class="sm-row-top">
+            <span class="sm-row-name">${row.label}</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+              <span class="sm-row-val">${valStr} (${row.percent}%)</span>
+              ${jmpHtml}
+            </span>
+          </div>
           <div class="prog-track thin" style="margin:0;"><div class="prog-fill" style="width:${Math.min(100, row.percent)}%"></div></div>
         </div>`;
       }).join("");
-      smBody.innerHTML = `<div class="sm-grid">${rows}</div>`;
+      smBody.innerHTML = `${diffHtml}${chapterMissHtml}<div class="sm-sec-title"><span>官方 100% 完成度清单</span></div><div class="sm-grid">${rows}</div>`;
+      smBody.querySelectorAll("button[data-ovjmp]").forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const row = checklist[Number(btn.dataset.ovjmp)];
+          if (row) jumpToSaveTarget(CHECKLIST_JUMP_MAP[row.label], row.label);
+        };
+      });
+      smBody.querySelectorAll("button[data-missguide]").forEach(btn => {
+        btn.onclick = async (ev) => {
+          ev.stopPropagation();
+          const gid = btn.dataset.missguide;
+          const stepIdx = Number(btn.dataset.missstep || 0);
+          closeAnimated(saveModal);
+          await openGuideDrawer();
+          const g = guidesCatalog.find(x => x.id === gid);
+          if (g) {
+            openSpecificGuide(g, stepIdx <= 0);
+            if (stepIdx > 0) selectGuideStep(stepIdx, true);
+          }
+        };
+      });
+      smBody.querySelectorAll("button[data-difflm]").forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const lid = Number(btn.dataset.difflm);
+          const lm = allLandmarks.find(x => x.id === lid);
+          if (!lm) return;
+          closeAnimated(saveModal);
+          selectedCats.add(lm.cid);
+          saveSelectedCats();
+          renderCatalogSidebar();
+          openDetail(lm, true);
+        };
+      });
       return;
     }
 
@@ -3442,12 +4120,19 @@
           ? `<span class="sm-gscore">${t.gamerScore || 0}G</span>`
           : `<span class="sm-tag" style="color:${gradeColor[t.grade] || "#ccc"};">${gradeCN[t.grade] || t.grade}</span>`;
         const rateText = t.earnedRate ? ` · 全球达成率 ${t.earnedRate}` : "";
+        const tJmp = TROPHY_JUMP_MAP[t.id];
+        const tJmpHtml = (t.state !== "done" && tJmp)
+          ? `<button class="sm-jump-btn" data-trjmp="${t.id}" title="${tJmp.compendiumTab ? "前往对应图鉴查看缺项" : "前往地图筛出该成就对应未完成点位"}">${tJmp.compendiumTab ? lineIco("book", "sm") + "看图鉴" : lineIco("pin", "sm") + "去清图"}</button>`
+          : "";
         return `<div class="sm-row${t.state === "done" ? " done" : ""} sm-media-row">
           ${icoHtml}
           <div class="sm-flex1">
             <div class="sm-row-top">
               <span class="sm-row-name">${badgePrefix}${t.name}</span>
-              <span class="sm-tag ${cls}">${detailStr}</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+                ${tJmpHtml}
+                <span class="sm-tag ${cls}">${detailStr}</span>
+              </span>
             </div>
             <div class="sm-row-sub">${t.req}${rateText}</div>
             ${d ? `<div class="prog-track thin" style="margin:6px 0 0;"><div class="prog-fill" style="width:${pct.toFixed(1)}%"></div></div>` : ""}
@@ -3457,6 +4142,14 @@
       smBody.innerHTML = `<div class="sm-filter-bar">${pills}</div><div class="sm-grid">${list}</div>`;
       smBody.querySelectorAll(".sm-pill").forEach(b => {
         b.onclick = () => { trophyGradeFilter = b.dataset.g; renderSaveModalBody(); };
+      });
+      smBody.querySelectorAll("button[data-trjmp]").forEach(btn => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          const tid = btn.dataset.trjmp;
+          const item = filtered.find(x => x.id === tid);
+          jumpToSaveTarget(TROPHY_JUMP_MAP[tid], item ? item.name : tid);
+        };
       });
       return;
     }
@@ -4437,6 +5130,7 @@
 
   const GD_CAT_FILTERS = [
     { key: "all", label: "全部" },
+    { key: "missable", label: "易错过" },
     { key: "route", label: "按序路线" },
     { key: "quest", label: "支线/彩蛋" },
     { key: "vehicle", label: "稀有载具" },
@@ -4444,6 +5138,23 @@
     { key: "collect", label: "收集/垂钓" },
     { key: "todo", label: "未完成" },
   ];
+
+  const MISSABLE_GUIDE_IDS = new Set(["chapter_missables", "missing_persons", "no_tracker_hidden_vehicles"]);
+
+  function parseGuideChapterReq(chStr) {
+    const s = String(chStr || "");
+    if (!s || s.includes("无章节")) return 0;
+    if (/第五章|第5章/.test(s)) return 5;
+    if (/第四章|第4章/.test(s)) return 4;
+    if (/第三章|第3章/.test(s)) return 3;
+    if (/第二章|第2章/.test(s)) return 2;
+    if (/第一章|第1章/.test(s)) return 1;
+    return 0;
+  }
+
+  function isGuideMissable(g) {
+    return MISSABLE_GUIDE_IDS.has(g.id) || /易错过|单人前往|错过/.test((g.title || "") + " " + (g.warning || ""));
+  }
 
   function cleanGuideTitle(t) {
     return String(t || "").replace(/^《给他爱6》|^《GTA6》/i, "").trim();
@@ -4460,6 +5171,7 @@
 
   function matchGuideCatFilter(g, key) {
     if (key === "all") return true;
+    if (key === "missable") return isGuideMissable(g);
     if (key === "route") return g.ordered !== false && (g.steps || []).length > 1;
     if (key === "todo") {
       const st = getGuideDoneStats(g);
@@ -4475,12 +5187,28 @@
     return true;
   }
 
+  let landmarkGuideIndex = new Map(); // landmarkId -> [{guide, stepIdx, step}]
+
+  function rebuildLandmarkGuideIndex() {
+    landmarkGuideIndex = new Map();
+    for (const g of guidesCatalog) {
+      const steps = g.steps || [];
+      steps.forEach((st, idx) => {
+        if (!st.landmarkId) return;
+        const arr = landmarkGuideIndex.get(st.landmarkId) || [];
+        arr.push({ guide: g, stepIdx: idx, step: st });
+        landmarkGuideIndex.set(st.landmarkId, arr);
+      });
+    }
+  }
+
   async function ensureGuidesLoaded() {
     if (guidesCatalog.length) return;
     const r = await fetch("/api/guides", { cache: "no-store" });
     const d = await r.json();
     if (!r.ok || !d.ok) throw new Error(d.error || "加载攻略失败");
     guidesCatalog = d.guides || [];
+    rebuildLandmarkGuideIndex();
   }
 
   function renderGuideCatPills() {
@@ -4528,6 +5256,14 @@
       const modeText = isRoute ? `按序路线 · ${total}步` : (total > 1 ? `自由点位 · ${total}处` : "单点定位");
       const isCurrent = activeGuide && activeGuide.id === g.id;
       const pct = total > 0 ? Math.min(100, (done / total) * 100) : 0;
+      const saveCh = Number((saveReport && saveReport.profile && saveReport.profile.chapter) || 0);
+      const reqCh = parseGuideChapterReq(g.chapter);
+      const missBadge = isGuideMissable(g) ? `<span class="gd-badge miss">易错过</span>` : "";
+      let chBadge = "";
+      if (saveCh > 0 && reqCh > 0) {
+        if (saveCh < reqCh) chBadge = `<span class="gd-badge ch-lock">第${reqCh}章解锁</span>`;
+        else chBadge = `<span class="gd-badge ch-ok">当前可做</span>`;
+      }
 
       const card = document.createElement("div");
       card.className = "gd-card" + (isCurrent ? " current" : "");
@@ -4539,6 +5275,7 @@
         <div class="gd-card-meta">
           <span class="gd-badge">${g.category || "攻略"}</span>
           <span class="gd-badge ${isRoute ? "route" : "pts"}">${modeText}</span>
+          ${missBadge}${chBadge}
           ${g.chapter ? `<span>${g.chapter}</span>` : ""}
           ${isCurrent ? `<span style="color:var(--gold);font-weight:700;">● 地图显示中</span>` : ""}
         </div>
@@ -4566,7 +5303,8 @@
     lbl.textContent = gdMobileExpanded ? "收起单步" : `全部(${total})`;
   }
 
-  function openSpecificGuide(g) {
+  function openSpecificGuide(g, autoFit = true) {
+    if (typeof stopSmartSweep === "function") stopSmartSweep(true);
     activeGuide = g;
     activeGuideStepIdx = 0;
     gdMobileExpanded = false;
@@ -4578,11 +5316,14 @@
     updateMobileExpandBtn();
     renderGuideSteps();
     flashSubView(gdStepView);
-    if ((g.steps || []).length === 1) {
-      selectGuideStep(0, true);
-    } else {
-      fitGuideRoute();
+    if (autoFit) {
+      if ((g.steps || []).length === 1) {
+        selectGuideStep(0, true);
+      } else {
+        fitGuideRoute();
+      }
     }
+    if (typeof renderMiniPrompter === "function") renderMiniPrompter();
   }
 
   function fitGuideRoute() {
@@ -4687,6 +5428,7 @@
     });
     const activeCard = gdStepsEl.querySelector(".gd-step.active");
     if (activeCard) activeCard.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (typeof renderMiniPrompter === "function") renderMiniPrompter();
   }
 
   function selectGuideStep(idx, fly = true) {
@@ -4819,16 +5561,127 @@
     flashSubView(document.getElementById("cpBody"));
   }
 
+  // ============ 图鉴未发现条目 → 地图精准定位与区域反查 ============
+  const CP_STOP_WORDS = new Set([
+    "手枪","步枪","冲锋枪","霰弹枪","狙击枪","机枪","左轮","自动手枪","迷你手枪","突击步枪","卡宾步枪","战斗步枪","消音步枪","微冲","轻机枪","近战","投掷","炸药",
+    "款","型","版","经典","经典版","定制","定制版","改装","运动","越野","轿跑","肌肉车","超跑","跑车","轿车","皮卡","货车","卡车","摩托","摩托车","直升机","飞机","船","快艇",
+    "威皮","绝致","佩嘉西","古罗帝","卡林","埃努斯","傲弗拉","麦霸子","浪子","丁卡","冒险家","赛乐斯特","贝飞特","奥北","爱尼仕","亚班尼","绝品","诗津","西部","长崎","载具","武器"
+  ]);
+
+  function extractCompendiumTokens(item) {
+    const cn = String(item.name || "").trim();
+    const en = String(item.enName || "").trim();
+    const out = [];
+    const push = (t) => {
+      const s = t.toLowerCase().trim();
+      if (s.length >= 2 && !CP_STOP_WORDS.has(s) && !/^\d+$/.test(s) && !out.includes(s)) out.push(s);
+    };
+    if (cn) push(cn);
+    const cnNoYear = cn.replace(/^\d+款\s*/, "").trim();
+    if (cnNoYear) push(cnNoYear);
+    for (const raw of cnNoYear.split(/[\s/·()（）]+/)) {
+      const seg = raw.replace(/(自动手枪|迷你手枪|突击步枪|卡宾步枪|战斗步枪|消音步枪|冲锋枪|霰弹枪|狙击枪|手枪|步枪|左轮|机枪|经典版|定制版|巴吉版)$/g, "").trim();
+      if (seg.length >= 2 && !/^[a-z]{1,2}$/i.test(seg)) push(seg);
+    }
+    // 保留完整型号代码（如 ES9、ES18、K17、WCR1、SM-69、.38、1922）
+    const codeRe = /(?:[A-Za-z]{1,4}-\d{1,4}[A-Za-z]?|[A-Za-z]{1,4}\d{1,4}[A-Za-z]?|\.\d{2,3}|\b19\d\d\b)/g;
+    let m;
+    while ((m = codeRe.exec(en)) !== null) {
+      if (m[0].length >= 3) push(m[0]);
+    }
+    return out;
+  }
+
+  let cpLocateCache = new Map();
+  function resolveCompendiumMapTarget(item, tab) {
+    const key = `${tab}|${item.code || item.name}`;
+    if (cpLocateCache.has(key)) return cpLocateCache.get(key);
+
+    const poolCids = tab === "vehicles"
+      ? new Set([10305, 10372, 10281, 10282])
+      : (tab === "weapons" ? new Set([10306, 10362]) : new Set([10374, 10323, 10322]));
+    const toks = extractCompendiumTokens(item);
+    const exact = [];
+    if (toks.length && allLandmarks.length) {
+      for (const lm of allLandmarks) {
+        if (!poolCids.has(lm.cid)) continue;
+        const nl = lm._nl || lm.name.toLowerCase();
+        if (toks.some(t => nl.includes(t))) exact.push(lm);
+      }
+    }
+
+    let fallbackCats = [];
+    let fallbackLabel = "";
+    if (!exact.length) {
+      if (tab === "animals") {
+        if (/鱼类|海洋|水生/.test(item.cat || "")) {
+          fallbackCats = [10322];
+          fallbackLabel = "查看钓鱼点";
+        } else {
+          fallbackCats = [10323, 10374];
+          fallbackLabel = "狩猎/独特动物";
+        }
+      } else if (tab === "weapons") {
+        fallbackCats = item.isStandard ? [10333, 10334, 10335, 10336] : [10306];
+        fallbackLabel = item.isStandard ? "查看武器店" : "改款武器点";
+      } else if (tab === "vehicles") {
+        fallbackCats = [10305];
+        fallbackLabel = "出众载具点";
+      }
+    }
+    const res = { exact, fallbackCats, fallbackLabel };
+    cpLocateCache.set(key, res);
+    return res;
+  }
+
+  function locateCompendiumItemOnMap(item, tab) {
+    const target = resolveCompendiumMapTarget(item, tab);
+    closeAnimated(compendiumModal);
+    if (target.exact.length) {
+      for (const lm of target.exact) selectedCats.add(lm.cid);
+      saveSelectedCats();
+      statusFilter = "all";
+      document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "all"));
+      searchHighlightIds = new Set(target.exact.map(x => x.id));
+      renderCatalogSidebar();
+      if (target.exact.length === 1) {
+        openDetail(target.exact[0], true);
+        showHotkeyToast(`已定位「${item.name}」：${target.exact[0].name}`);
+      } else {
+        fitLandmarks(target.exact);
+        triggerMapPulse(target.exact[0].wx, target.exact[0].wy);
+        showHotkeyToast(`已为「${item.name}」标出 ${target.exact.length} 处地图点位`);
+      }
+      needsRender = true;
+      return;
+    }
+    if (target.fallbackCats.length) {
+      searchHighlightIds = null;
+      selectedCats.clear();
+      for (const cid of target.fallbackCats) selectedCats.add(cid);
+      saveSelectedCats();
+      statusFilter = "all";
+      document.querySelectorAll("#statusSeg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "all"));
+      renderCatalogSidebar();
+      const matched = allLandmarks.filter(lm => selectedCats.has(lm.cid));
+      if (matched.length) fitLandmarks(matched);
+      showHotkeyToast(`「${item.name}」无单独固定点位 · 已切至「${target.fallbackLabel}」(${matched.length} 处)`);
+      needsRender = true;
+    }
+  }
+
   function renderCompendiumBody() {
     if (!compendiumData) return;
     const list = compendiumData[cpActiveTab] || [];
     const pillsBox = document.getElementById("cpStatePills");
     const doneCnt = list.filter(x => x.state !== "none").length;
     const lockCnt = list.length - doneCnt;
+    const pinnedCnt = list.filter(x => resolveCompendiumMapTarget(x, cpActiveTab).exact.length > 0).length;
     const pills = [
       ["all", `全部 (${list.length})`],
       ["done", `已解锁 (${doneCnt})`],
       ["none", `未解锁 (${lockCnt})`],
+      ["pinned", `可精准定位 (${pinnedCnt})`],
     ];
     if (cpActiveTab === "vehicles") {
       pills.push(["studied", `已驾驶 (${list.filter(x => x.state === "studied").length})`]);
@@ -4848,6 +5701,7 @@
     const filtered = list.filter(x => {
       if (cpStateFilter === "done" && x.state === "none") return false;
       if (cpStateFilter === "none" && x.state !== "none") return false;
+      if (cpStateFilter === "pinned" && resolveCompendiumMapTarget(x, cpActiveTab).exact.length === 0) return false;
       if (cpStateFilter === "studied" && x.state !== "studied") return false;
       if (cpStateFilter === "standard" && !x.isStandard) return false;
       if (cpCatFilter !== "all" && x.cat !== cpCatFilter) return false;
@@ -4857,7 +5711,7 @@
 
     const pct = list.length > 0 ? (doneCnt / list.length) * 100 : 0;
     const shown = filtered.slice(0, cpLimit);
-    const cardsHtml = shown.map(item => {
+    const cardsHtml = shown.map((item, idx) => {
       const isDone = item.state !== "none";
       const badgeText = item.state === "studied"
         ? (cpActiveTab === "vehicles" ? "已驾驶" : "已研究")
@@ -4874,6 +5728,17 @@
         mediaHtml = svgIcon(cpActiveTab === "vehicles" ? "car" : "weapon", 34);
       }
       const subEn = item.enName && item.enName !== item.name ? ` · ${item.enName}` : "";
+      const locTarget = resolveCompendiumMapTarget(item, cpActiveTab);
+      let locBtnHtml = "";
+      if (!isDone) {
+        if (locTarget.exact.length > 0) {
+          locBtnHtml = `<div class="cp-foot"><button class="cp-loc-btn exact" data-cploc="${idx}" title="在地图上高亮并飞往该条目点位">${lineIco("pin", "sm")}地图定位 (${locTarget.exact.length}处)</button></div>`;
+        } else if (locTarget.fallbackCats.length > 0) {
+          locBtnHtml = `<div class="cp-foot"><button class="cp-loc-btn area" data-cploc="${idx}" title="无固定命名刷点，定位到相关刷新/购买分类">${lineIco("compass", "sm")}${locTarget.fallbackLabel}</button></div>`;
+        }
+      } else if (locTarget.exact.length > 0) {
+        locBtnHtml = `<div class="cp-foot"><button class="cp-loc-btn area" data-cploc="${idx}" title="在地图查看该条目点位">${lineIco("pin", "sm")}地图查看 (${locTarget.exact.length})</button></div>`;
+      }
       return `<div class="cp-item ${isDone ? "done" : "locked"}">
         <div class="cp-img-box">
           ${mediaHtml}
@@ -4882,6 +5747,7 @@
         <div class="cp-info">
           <div class="cp-name">${item.name}</div>
           <div class="cp-meta">${item.cat}${subEn}</div>
+          ${locBtnHtml}
         </div>
       </div>`;
     }).join("");
@@ -4900,6 +5766,13 @@
       <div class="cp-grid">${cardsHtml || "<div style='color:var(--muted);padding:20px;'>没有匹配的图鉴条目</div>"}</div>
       ${moreHtml}
     `;
+    body.querySelectorAll("button[data-cploc]").forEach(btn => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const it = shown[Number(btn.dataset.cploc)];
+        if (it) locateCompendiumItemOnMap(it, cpActiveTab);
+      };
+    });
     const moreBtn = document.getElementById("cpLoadMoreBtn");
     if (moreBtn) moreBtn.onclick = () => { cpLimit += 120; renderCompendiumBody(); };
   }
@@ -5067,9 +5940,19 @@
     renderCatalogSidebar();
   }
 
+  async function loadSaveHistory() {
+    try {
+      const r = await fetch("/api/save-history", { cache: "no-store" });
+      const d = await r.json();
+      saveHistory = (d && Array.isArray(d.snapshots)) ? d.snapshots : [];
+    } catch {
+      saveHistory = [];
+    }
+  }
+
   async function loadSaveReport() {
     try {
-      const r = await fetch("/api/save-report");
+      const [r] = await Promise.all([fetch("/api/save-report", { cache: "no-store" }), loadSaveHistory()]);
       const rep = await r.json();
       if (rep && rep.slot) {
         saveReport = rep;
@@ -5080,6 +5963,459 @@
       categoryFloors = {};
     }
   }
+
+  // ============ 存档同步「进度变化战报」& 历史折线图渲染 ============
+  function buildSessionDiffHtml(rep) {
+    const d = rep && rep.sessionDiff;
+    const snaps = Array.isArray(saveHistory) ? saveHistory : [];
+    if (!d && !snaps.length) return "";
+
+    const fmtDelta = (n, suffix = "") => {
+      const v = Number(n || 0);
+      if (Math.abs(v) < 0.01) return null;
+      return `${v > 0 ? "+" : ""}${Number.isInteger(v) ? v : v.toFixed(2)}${suffix}`;
+    };
+
+    let kpiHtml = "";
+    let detailHtml = "";
+    let headSub = "首次存档基线已记录，下次同步存档将自动生成增量战报";
+
+    if (d && d.hasPrev) {
+      headSub = `对比上次同步：${d.prevSlot || ""}${d.prevTitle ? `「${d.prevTitle}」` : ""} (${d.prevParsedAt || ""})`;
+      if (d.hasAnyChange) {
+        const pills = [];
+        const ov = fmtDelta(d.overallDelta, "%");
+        if (ov) pills.push(`<span class="diff-pill gold">总完成度 ${ov}</span>`);
+        const st = fmtDelta(d.storyDelta, "%");
+        if (st) pills.push(`<span class="diff-pill">主线 ${st}</span>`);
+        if (d.chapterCur && d.chapterPrev && d.chapterCur !== d.chapterPrev) {
+          pills.push(`<span class="diff-pill gold">章节 第${d.chapterPrev}章 → 第${d.chapterCur}章</span>`);
+        }
+        if (d.newLandmarks && d.newLandmarks.length) {
+          pills.push(`<span class="diff-pill">新增地图标点 +${d.newLandmarks.length}</span>`);
+        }
+        if (d.newTrophies && d.newTrophies.length) {
+          pills.push(`<span class="diff-pill gold">新解锁成就 +${d.newTrophies.length}</span>`);
+        }
+        const cc = d.compendiumDelta || {};
+        const ccParts = [];
+        if (cc.vehicles) ccParts.push(`载具 ${cc.vehicles > 0 ? "+" : ""}${cc.vehicles}`);
+        if (cc.weapons) ccParts.push(`武器 ${cc.weapons > 0 ? "+" : ""}${cc.weapons}`);
+        if (cc.animals) ccParts.push(`动物 ${cc.animals > 0 ? "+" : ""}${cc.animals}`);
+        if (ccParts.length) pills.push(`<span class="diff-pill">图鉴 ${ccParts.join(" · ")}</span>`);
+        const pt = fmtDelta(d.playtimeDelta, "h");
+        if (pt) pills.push(`<span class="diff-pill">游玩时长 ${pt}</span>`);
+        kpiHtml = pills.length ? `<div class="diff-kpis">${pills.join("")}</div>` : "";
+
+        const chunks = [];
+        if (d.newTrophies && d.newTrophies.length) {
+          chunks.push(`<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">新解锁成就：${d.newTrophies.map(t => `<span class="sm-tag partial">${t.name}</span>`).join("")}</div>`);
+        }
+        if (d.newLandmarks && d.newLandmarks.length) {
+          chunks.push(`<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">新增同步标点（点击定位）：${d.newLandmarks.slice(0, 10).map(l => `<button class="sm-jump-btn" style="margin:2px 3px 2px 0;" data-difflm="${l.id}">${l.name}</button>`).join("")}</div>`);
+        }
+        if (d.checklistDeltas && d.checklistDeltas.length) {
+          chunks.push(`<div style="font-size:11.5px;color:var(--muted);">清单变动：${d.checklistDeltas.slice(0, 6).map(c => `<span class="sm-tag done">${c.label} ${c.delta > 0 ? "+" : ""}${c.delta}</span>`).join("")}</div>`);
+        }
+        detailHtml = chunks.join("");
+      } else {
+        detailHtml = `<div style="font-size:12px;color:var(--muted);">与上次同步快照进度一致（暂无新增点位或成就变动）。</div>`;
+      }
+    }
+
+    // 历史完成度迷你折线图（>=2 条快照时展示趋势曲线，1 条时展示当前基线）
+    let sparkHtml = "";
+    if (snaps.length >= 2) {
+      const pts = snaps.slice(-14);
+      const vals = pts.map(s => Number(s.overallPercent || 0));
+      const minV = Math.max(0, Math.min(...vals) - 2);
+      const maxV = Math.min(100, Math.max(...vals, minV + 5) + 2);
+      const W = 520, H = 56, pad = 8;
+      const coords = pts.map((s, i) => {
+        const x = pad + (i / Math.max(1, pts.length - 1)) * (W - pad * 2);
+        const y = H - pad - ((Number(s.overallPercent || 0) - minV) / Math.max(1, maxV - minV)) * (H - pad * 2);
+        return [x, y, s];
+      });
+      const poly = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
+      const area = `${coords[0][0].toFixed(1)},${H - pad} ${poly} ${coords[coords.length - 1][0].toFixed(1)},${H - pad}`;
+      const dots = coords.map(c => `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="3" fill="var(--gold)"><title>${c[2].parsedAt} · ${c[2].overallPercent}% (第${c[2].chapter || "-"}章)</title></circle>`).join("");
+      sparkHtml = `
+        <div class="diff-spark-wrap">
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:3px;">
+            <span>历史完成度曲线（最近 ${pts.length} 次快照）</span>
+            <span>${vals[0].toFixed(1)}% → <b style="color:var(--gold);">${vals[vals.length - 1].toFixed(1)}%</b></span>
+          </div>
+          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:54px;display:block;">
+            <polygon points="${area}" fill="var(--active-bg)" opacity="0.55" />
+            <polyline points="${poly}" fill="none" stroke="var(--gold)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            ${dots}
+          </svg>
+        </div>`;
+    }
+
+    return `
+      <div class="ov-panel${d && d.hasAnyChange ? " diff" : ""}">
+        <div class="ov-panel-head">
+          <span class="ov-panel-title">${lineIco("zap", "sm")}本次存档同步战报</span>
+          <span style="font-size:11px;color:var(--muted);">${headSub}</span>
+        </div>
+        ${kpiHtml}${detailHtml}${sparkHtml}
+      </div>`;
+  }
+
+  // ============ 主线章节进度 & 易错过内容（Missable）预警 ============
+  const CURATED_MISSABLES = [
+    {
+      minCh: 1, maxCh: 4,
+      title: "第 1–4 章限定易错过收集（服饰 / 收藏卡 / 武器）",
+      desc: "马西索雪茄、章节限定收藏卡、露西娅/唐尼太阳镜、安迪夹克、锈锚服饰与唐尼手枪等仅在对应章节任务内可获取，推进主线前建议核对。",
+      guideId: "chapter_missables", stepIdx: 0,
+    },
+    {
+      minCh: 2, maxCh: 4,
+      title: "「失踪人口」支线最终阶段务必单人前往",
+      desc: "触发步骤 7 时切勿双人同行，否则同伴会直接阻止绑架导致任务提前结束并错过后续奖励。",
+      guideId: "missing_persons", stepIdx: 6,
+    },
+    {
+      minCh: 2, maxCh: 5,
+      title: "无追踪器隐藏超跑（皇家红宝石艾梅鲁斯等）",
+      desc: "第一章带追踪器不可存车库，从第 2 章起追踪器拆除，可直接开回车库永久入库。",
+      guideId: "no_tracker_hidden_vehicles", stepIdx: 0,
+    },
+    {
+      minCh: 3, maxCh: 5,
+      title: "第 3 章切割工具解锁：19 辆集装箱隐藏载具",
+      desc: "进入第 3 章获得切割工具后即可全岛开启 19 个隐藏集装箱收集稀有载具。",
+      guideId: "container_hidden_vehicles_19", stepIdx: 0,
+    },
+    {
+      minCh: 5, maxCh: 5,
+      title: "第 5 章通关后解锁内容与终局奖励",
+      desc: "通关后解锁 100% 完成度收尾、作弊码、感情锁定与布雷特终局车库等奖励。",
+      guideId: "postgame_unlocks_garage", stepIdx: 0,
+    },
+  ];
+
+  function buildChapterMissableHtml(rep) {
+    const prof = (rep && rep.profile) || {};
+    const curCh = Number(prof.chapter || 0);
+    const chapters = Array.isArray(prof.chapters) && prof.chapters.length
+      ? prof.chapters
+      : [1, 2, 3, 4, 5].map(n => ({ n, done: 0, of: 0, optionalDone: 0, optionalOf: 0 }));
+
+    const nodesHtml = chapters.map(ch => {
+      const isDone = ch.of > 0 && ch.done >= ch.of;
+      const isCur = ch.n === curCh || (!isDone && ch.done > 0);
+      const cls = isDone ? "done" : (isCur ? "cur" : "");
+      const optMiss = (ch.optionalOf || 0) > (ch.optionalDone || 0);
+      const optHtml = ch.optionalOf > 0
+        ? `<div class="ch-node-opt" style="color:${optMiss ? "#ff8590" : "var(--green)"};">可选 ${ch.optionalDone}/${ch.optionalOf}</div>`
+        : `<div class="ch-node-sub">无可选支线</div>`;
+      return `<div class="ch-node ${cls}">
+        <div class="ch-node-num">第 ${ch.n} 章${isDone ? " ✓" : (isCur ? " · 进行中" : "")}</div>
+        <div class="ch-node-sub">主线 ${ch.done}/${ch.of || "-"}</div>
+        ${optHtml}
+      </div>`;
+    }).join("");
+
+    const alerts = [];
+    // 1. 直接检测当前存档各章节中尚未完成的可选支线任务
+    for (const ch of chapters) {
+      const remOpt = (ch.optionalOf || 0) - (ch.optionalDone || 0);
+      if (remOpt > 0 && ch.n <= Math.max(curCh, 1)) {
+        const isPast = curCh > ch.n;
+        alerts.push({
+          urgent: true,
+          tag: isPast ? `第${ch.n}章遗漏` : `第${ch.n}章待清`,
+          tagCls: "urgent",
+          title: `第 ${ch.n} 章仍有 ${remOpt} 个未完成可选任务`,
+          desc: isPast ? "该章节主线已推进，若已错过可在通关后或读旧档补全。" : "建议在推进至下一章前优先清理当前章节的可选任务，避免错过！",
+          guideId: "chapter_missables",
+          stepIdx: 0,
+        });
+      }
+    }
+    // 2. 结合当前章节匹配核心易错过与阶段解锁攻略
+    for (const m of CURATED_MISSABLES) {
+      let tag = "留意", tagCls = "ok", urgent = false;
+      if (curCh > 0) {
+        if (curCh < m.minCh) { tag = `第${m.minCh}章解锁`; tagCls = "later"; }
+        else if (curCh <= m.maxCh && m.maxCh <= 4) { tag = "易错过预警"; tagCls = "urgent"; urgent = true; }
+        else { tag = "当前可做"; tagCls = "ok"; }
+      }
+      alerts.push({ ...m, tag, tagCls, urgent });
+    }
+
+    const alertsHtml = alerts.map(a => `
+      <div class="miss-row${a.urgent ? " urgent" : ""}">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:12px;font-weight:700;color:var(--text-strong);margin-bottom:2px;">
+            <span class="miss-tag ${a.tagCls}">${a.tag}</span>${a.title}
+          </div>
+          <div style="font-size:11px;color:var(--muted);line-height:1.45;">${a.desc}</div>
+        </div>
+        ${a.guideId ? `<button class="sm-jump-btn" data-missguide="${a.guideId}" data-missstep="${a.stepIdx || 0}">${lineIco("route", "sm")}看攻略</button>` : ""}
+      </div>`).join("");
+
+    return `
+      <div class="ov-panel warn">
+        <div class="ov-panel-head">
+          <span class="ov-panel-title">${lineIco("warn", "sm")}主线章节进度 & 易错过内容预警</span>
+          <span style="font-size:11px;color:var(--gold);font-weight:700;">当前：第 ${curCh || "-"} 章</span>
+        </div>
+        <div class="ch-stepper">${nodesHtml}</div>
+        <div class="miss-list">${alertsHtml}</div>
+      </div>`;
+  }
+
+  // ============ 个人自定义标点 / 便签插旗（My Pins）绘制与管理 ============
+  const PIN_COLORS = [
+    { hex: "#f5be58", name: "暖金" },
+    { hex: "#ff5eb2", name: "霓虹粉" },
+    { hex: "#4be3ff", name: "冰青" },
+    { hex: "#45df97", name: "翠绿" },
+    { hex: "#ff5c6c", name: "警示红" },
+    { hex: "#a78bfa", name: "幻紫" },
+  ];
+  const PIN_ICONS = [
+    { key: "flag", label: "旗帜", glyph: "⚑" },
+    { key: "star", label: "星标", glyph: "★" },
+    { key: "car", label: "载具", glyph: "◆" },
+    { key: "warn", label: "注意", glyph: "!" },
+    { key: "heart", label: "收藏", glyph: "♥" },
+    { key: "pin", label: "定位", glyph: "●" },
+  ];
+
+  let pinScreenNodes = []; // [{pin, sx, sy}]
+  let editingPinState = null; // { id, x, y, color, icon, isNew }
+  const pinModal = document.getElementById("pinModal");
+  const myPinsModal = document.getElementById("myPinsModal");
+
+  function drawCustomPins(w, h) {
+    pinScreenNodes = [];
+    if (!showCustomPins) return;
+    const list = activeCustomPins();
+    if (!list.length) return;
+    uiCtx.save();
+    for (const p of list) {
+      const [wx, wy] = lngLatToWorld(p.x, p.y);
+      const [sx, sy] = worldToScreen(wx, wy);
+      pinScreenNodes.push({ pin: p, sx, sy });
+      if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) continue;
+
+      const color = p.color || "#f5be58";
+      const ico = (PIN_ICONS.find(i => i.key === p.icon) || PIN_ICONS[0]).glyph;
+
+      // 定位泪滴旗帜外形
+      uiCtx.beginPath();
+      uiCtx.arc(sx, sy - 10, 12, Math.PI * 0.85, Math.PI * 0.15, false);
+      uiCtx.lineTo(sx, sy + 5);
+      uiCtx.closePath();
+      uiCtx.fillStyle = color;
+      uiCtx.shadowColor = "rgba(0,0,0,0.55)";
+      uiCtx.shadowBlur = 8;
+      uiCtx.fill();
+      uiCtx.shadowBlur = 0;
+      uiCtx.lineWidth = 2;
+      uiCtx.strokeStyle = "#ffffff";
+      uiCtx.stroke();
+
+      uiCtx.font = `700 11.5px "Microsoft YaHei", sans-serif`;
+      uiCtx.textAlign = "center";
+      uiCtx.textBaseline = "middle";
+      uiCtx.fillStyle = "#121318";
+      uiCtx.fillText(ico, sx, sy - 10);
+
+      if (showMarkerNames || camZoom >= 0.28) {
+        const tag = p.title.length > 14 ? p.title.slice(0, 13) + "…" : p.title;
+        uiCtx.font = `700 11px "Microsoft YaHei", sans-serif`;
+        const tw = uiCtx.measureText(tag).width;
+        const bx = sx - tw / 2 - 6, by = sy + 8;
+        uiCtx.fillStyle = "rgba(14, 16, 22, 0.88)";
+        uiCtx.fillRect(bx, by, tw + 12, 18);
+        uiCtx.strokeStyle = color;
+        uiCtx.lineWidth = 1.2;
+        uiCtx.strokeRect(bx, by, tw + 12, 18);
+        uiCtx.fillStyle = "#ffffff";
+        uiCtx.textBaseline = "top";
+        uiCtx.fillText(tag, sx, by + 3);
+      }
+    }
+    uiCtx.restore();
+  }
+
+  function pickCustomPin(sx, sy, radius = 18) {
+    if (!showCustomPins || !pinScreenNodes.length) return null;
+    let best = null, bestD = radius;
+    for (const n of pinScreenNodes) {
+      const d = Math.hypot(n.sx - sx, (n.sy - 8) - sy);
+      if (d <= bestD) { bestD = d; best = n.pin; }
+    }
+    return best;
+  }
+
+  function renderPinPickerUi() {
+    if (!editingPinState) return;
+    const cBox = document.getElementById("pinColors");
+    const iBox = document.getElementById("pinIcons");
+    cBox.innerHTML = PIN_COLORS.map(c =>
+      `<button type="button" class="pin-color-dot${editingPinState.color === c.hex ? " active" : ""}" style="background:${c.hex};" data-pc="${c.hex}" title="${c.name}"></button>`
+    ).join("");
+    cBox.querySelectorAll(".pin-color-dot").forEach(b => {
+      b.onclick = () => { editingPinState.color = b.dataset.pc; renderPinPickerUi(); };
+    });
+    iBox.innerHTML = PIN_ICONS.map(ic =>
+      `<button type="button" class="pin-ico-chip${editingPinState.icon === ic.key ? " active" : ""}" data-pi="${ic.key}"><span>${ic.glyph}</span><span>${ic.label}</span></button>`
+    ).join("");
+    iBox.querySelectorAll(".pin-ico-chip").forEach(b => {
+      b.onclick = () => { editingPinState.icon = b.dataset.pi; renderPinPickerUi(); };
+    });
+  }
+
+  function openPinEditor(existingPin = null, lng = null, lat = null) {
+    if (existingPin) {
+      editingPinState = { ...existingPin, isNew: false };
+    } else {
+      const [wx, wy] = (lng != null && lat != null) ? lngLatToWorld(lng, lat) : [camX, camY];
+      const [fx, fy] = (lng != null && lat != null) ? [lng, lat] : worldToLngLat(wx, wy);
+      editingPinState = {
+        id: "pin_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+        x: Number(fx.toFixed(6)),
+        y: Number(fy.toFixed(6)),
+        title: "",
+        note: "",
+        color: "#f5be58",
+        icon: "flag",
+        isNew: true,
+      };
+    }
+    const [wx, wy] = lngLatToWorld(editingPinState.x, editingPinState.y);
+    const near = mapData ? getNearestAreas(wx, wy, 2).map(n => `${n.name}${n.dir}`).join(" / ") : "";
+    document.getElementById("pinModalTitle").textContent = editingPinState.isNew ? "新建个人便签插旗" : "编辑个人便签插旗";
+    document.getElementById("pinCoordHint").textContent = `位置参考：${near || "-"} (x=${editingPinState.x.toFixed(4)}, y=${editingPinState.y.toFixed(4)})`;
+    document.getElementById("pinTitleInput").value = editingPinState.title || "";
+    document.getElementById("pinNoteInput").value = editingPinState.note || "";
+    document.getElementById("pinDeleteBtn").style.display = editingPinState.isNew ? "none" : "inline-flex";
+    renderPinPickerUi();
+    openAnimated(pinModal, "flex");
+    setTimeout(() => document.getElementById("pinTitleInput").focus(), 60);
+  }
+
+  function renderMyPinsList() {
+    const box = document.getElementById("myPinsList");
+    const tBtn = document.getElementById("toggleShowPinsBtn");
+    if (tBtn) {
+      tBtn.textContent = `地图显示插旗：${showCustomPins ? "开" : "关"}`;
+      tBtn.style.color = showCustomPins ? "var(--gold)" : "var(--muted)";
+    }
+    const list = activeCustomPins().slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (!list.length) {
+      box.innerHTML = `<div style="text-align:center;padding:24px 12px;color:var(--muted);font-size:12.5px;">暂无个人便签插旗。<br/>桌面端右键地图空白处，或点上方按钮即可插旗！</div>`;
+      return;
+    }
+    box.innerHTML = "";
+    for (const p of list) {
+      const [wx, wy] = lngLatToWorld(p.x, p.y);
+      const near = mapData ? getNearestAreas(wx, wy, 1).map(n => `${n.name}${n.dir}`).join("") : "";
+      const row = document.createElement("div");
+      row.className = "mypin-row";
+      row.innerHTML = `
+        <span class="mypin-dot" style="background:${p.color || "#f5be58"};color:${p.color || "#f5be58"};"></span>
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:13px;font-weight:700;color:var(--text-strong);">${p.title}</div>
+          <div style="font-size:11px;color:var(--gold);margin-top:1px;">${near || `x=${p.x.toFixed(3)}, y=${p.y.toFixed(3)}`}</div>
+          ${p.note ? `<div style="font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.45;word-break:break-word;">${p.note}</div>` : ""}
+        </div>
+        <div style="display:flex;gap:5px;flex-shrink:0;">
+          <button class="dp-mini-btn btn-pin-edit" style="font-size:11px;">编辑</button>
+          <button class="dp-mini-btn btn-pin-del" style="font-size:11px;color:var(--danger);">删除</button>
+        </div>
+      `;
+      row.onclick = (ev) => {
+        if (ev.target.closest("button")) return;
+        closeAnimated(myPinsModal);
+        showCustomPins = true;
+        targetCam = { x: wx, y: wy, zoom: Math.max(camZoom, 0.45) };
+        triggerMapPulse(wx, wy);
+        needsRender = true;
+      };
+      row.querySelector(".btn-pin-edit").onclick = () => {
+        closeAnimated(myPinsModal);
+        openPinEditor(p);
+      };
+      row.querySelector(".btn-pin-del").onclick = () => {
+        if (!confirm(`确定删除便签「${p.title}」吗？`)) return;
+        const target = customPins.find(x => x.id === p.id);
+        if (target) { target.deleted = true; target.updatedAt = Date.now(); }
+        saveProgress();
+        renderMyPinsList();
+        needsRender = true;
+      };
+      box.appendChild(row);
+    }
+  }
+
+  document.getElementById("pinClose").onclick = () => closeAnimated(pinModal);
+  document.getElementById("pinCancelBtn").onclick = () => closeAnimated(pinModal);
+  pinModal.onclick = (e) => { if (e.target === pinModal) closeAnimated(pinModal); };
+  document.getElementById("pinSaveBtn").onclick = () => {
+    if (!editingPinState) return;
+    const title = (document.getElementById("pinTitleInput").value || "").trim() || "我的便签";
+    const note = (document.getElementById("pinNoteInput").value || "").trim();
+    const now = Date.now();
+    const idx = customPins.findIndex(x => x.id === editingPinState.id);
+    const saved = {
+      id: editingPinState.id,
+      x: editingPinState.x,
+      y: editingPinState.y,
+      title,
+      note,
+      color: editingPinState.color || "#f5be58",
+      icon: editingPinState.icon || "flag",
+      updatedAt: now,
+      deleted: false,
+    };
+    if (idx >= 0) customPins[idx] = saved;
+    else customPins.push(saved);
+    showCustomPins = true;
+    saveProgress();
+    closeAnimated(pinModal);
+    const [wx, wy] = lngLatToWorld(saved.x, saved.y);
+    triggerMapPulse(wx, wy);
+    needsRender = true;
+    showHotkeyToast(`已保存便签插旗：${title}`);
+  };
+  document.getElementById("pinDeleteBtn").onclick = () => {
+    if (!editingPinState) return;
+    const target = customPins.find(x => x.id === editingPinState.id);
+    if (target) { target.deleted = true; target.updatedAt = Date.now(); }
+    saveProgress();
+    closeAnimated(pinModal);
+    needsRender = true;
+    showHotkeyToast("已删除该便签插旗");
+  };
+
+  document.getElementById("myPinsBtn").onclick = () => {
+    renderMyPinsList();
+    openAnimated(myPinsModal, "flex");
+  };
+  document.getElementById("dropPinCenterBtn").onclick = () => {
+    const [lng, lat] = worldToLngLat(camX, camY);
+    openPinEditor(null, lng, lat);
+  };
+  document.getElementById("myPinsClose").onclick = () => closeAnimated(myPinsModal);
+  myPinsModal.onclick = (e) => { if (e.target === myPinsModal) closeAnimated(myPinsModal); };
+  document.getElementById("toggleShowPinsBtn").onclick = () => {
+    showCustomPins = !showCustomPins;
+    renderMyPinsList();
+    needsRender = true;
+  };
+  document.getElementById("myPinsAddBtn").onclick = () => {
+    closeAnimated(myPinsModal);
+    const [lng, lat] = worldToLngLat(camX, camY);
+    openPinEditor(null, lng, lat);
+  };
 
   async function boot() {
     try {
@@ -5132,6 +6468,8 @@
       needsRender = true;
       requestAnimationFrame(renderFrame);
       startProgressSyncLoop();
+      // 后台静默预载互动攻略目录，支撑标点详情卡「关联攻略」双向跳转
+      ensureGuidesLoaded().catch(() => {});
       startHqStatusWatcher();
       // 启动 3 秒后静默检查一次是否有新版本（离线自动忽略）
       setTimeout(() => checkAppUpdate(false), 3000);
@@ -5230,6 +6568,468 @@
     pollHq();
   }
 
+  // ============ 智能扫图路线（Nearest-Neighbor + 2-opt）与最近未完成点巡航 ============
+  let sweepTour = null; // { points: Landmark[], idx: number, totalOriginal: number, capped: boolean, label: string }
+  let sweepScreenNodes = []; // [{ idx, sx, sy, lm }]
+  let lastDonePos = null; // [wx, wy]
+  const sweepBar = document.getElementById("sweepBar");
+
+  // 智能扫图默认排除：服装店、餐饮店、武器店（武装国度）、载具与服务、任务、ATM
+  const SWEEP_EXCLUDED_GROUPS = new Set(["服装", "餐饮", "武装国度", "载具与服务", "任务"]);
+  const SWEEP_EXCLUDED_CIDS = new Set([
+    10290, // ATM
+    10358, 10359, 10360, // 任务
+    10324, 10325, 10326, 10327, 10328, 10329, 10330, 10331, 10332, // 载具与服务
+    10333, 10334, 10335, 10336, // 武器店（武装国度）
+    10337, 10338, 10339, 10340, 10341, 10342, 10343, 10344, 10345, // 服装店
+    10346, 10347, 10348, 10349, 10350, 10351, // 餐饮店
+  ]);
+
+  function isSweepExcluded(lm) {
+    if (!lm) return false;
+    return SWEEP_EXCLUDED_CIDS.has(lm.cid) || SWEEP_EXCLUDED_GROUPS.has(lm.grp) || lm.cat === "ATM";
+  }
+
+  function getVisibleTodoLandmarks(excludeNonCollectibles = true) {
+    if (!allLandmarks.length) return [];
+    let base;
+    if (searchHighlightIds && searchHighlightIds.size > 0) {
+      base = allLandmarks.filter(lm => searchHighlightIds.has(lm.id) && !collected.has(lm.id));
+    } else {
+      base = allLandmarks.filter(lm => selectedCats.has(lm.cid) && !collected.has(lm.id));
+    }
+    if (!excludeNonCollectibles) return base;
+    return base.filter(lm => !isSweepExcluded(lm));
+  }
+
+  function getAnchorPos() {
+    return lastDonePos || [camX, camY];
+  }
+
+  function flyToNearestTodo() {
+    const todos = getVisibleTodoLandmarks(true);
+    if (!todos.length) {
+      const raw = getVisibleTodoLandmarks(false);
+      showHotkeyToast(raw.length
+        ? "已勾选点位均为默认排除项（服装/餐饮/武器店/载具服务/任务/ATM）"
+        : "当前已勾选分类没有未完成点位");
+      return null;
+    }
+    const [ax, ay] = getAnchorPos();
+    let best = null, bestD = Infinity;
+    for (const lm of todos) {
+      const d = Math.hypot(lm.wx - ax, lm.wy - ay);
+      if (d < bestD) { bestD = d; best = lm; }
+    }
+    if (best) {
+      openDetail(best, true);
+      showHotkeyToast(`最近未完成点：${best.name}`);
+    }
+    return best;
+  }
+
+  function optimizeTourOrder(list, ax, ay, maxCount = 60) {
+    const totalOriginal = list.length;
+    let pool = list.slice();
+    let capped = false;
+    if (pool.length > maxCount) {
+      pool.sort((a, b) => Math.hypot(a.wx - ax, a.wy - ay) - Math.hypot(b.wx - ax, b.wy - ay));
+      pool = pool.slice(0, maxCount);
+      capped = true;
+    }
+    // 1. Greedy Nearest-Neighbor from anchor
+    const remaining = pool.slice();
+    const route = [];
+    let cx = ax, cy = ay;
+    while (remaining.length) {
+      let bestI = 0, bestD = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = Math.hypot(remaining[i].wx - cx, remaining[i].wy - cy);
+        if (d < bestD) { bestD = d; bestI = i; }
+      }
+      const next = remaining.splice(bestI, 1)[0];
+      route.push(next);
+      cx = next.wx; cy = next.wy;
+    }
+    // 2. 2-opt 去交叉优化（最多 3 轮，<=60 点耗时 <1ms）
+    const dist = (a, b) => Math.hypot(a.wx - b.wx, a.wy - b.wy);
+    for (let pass = 0; pass < 3; pass++) {
+      let improved = false;
+      for (let i = 0; i < route.length - 2; i++) {
+        for (let j = i + 2; j < route.length - 1; j++) {
+          if (dist(route[i], route[j]) + dist(route[i + 1], route[j + 1]) + 1e-6 < dist(route[i], route[i + 1]) + dist(route[j], route[j + 1])) {
+            let l = i + 1, r = j;
+            while (l < r) { const tmp = route[l]; route[l] = route[r]; route[r] = tmp; l++; r--; }
+            improved = true;
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    return { route, totalOriginal, capped };
+  }
+
+  function drawSweepOverlay(w, h) {
+    sweepScreenNodes = [];
+    if (!sweepTour || !sweepTour.points.length) return;
+    const pts = sweepTour.points.map((lm, idx) => {
+      const [sx, sy] = worldToScreen(lm.wx, lm.wy);
+      const done = collected.has(lm.id);
+      return { idx, sx, sy, lm, done };
+    });
+
+    uiCtx.save();
+    if (pts.length >= 2) {
+      uiCtx.lineCap = "round";
+      uiCtx.lineJoin = "round";
+      uiCtx.beginPath();
+      uiCtx.moveTo(pts[0].sx, pts[0].sy);
+      for (let i = 1; i < pts.length; i++) uiCtx.lineTo(pts[i].sx, pts[i].sy);
+      uiCtx.lineWidth = 6;
+      uiCtx.strokeStyle = "rgba(8, 14, 22, 0.72)";
+      uiCtx.stroke();
+
+      uiCtx.setLineDash([8, 6]);
+      uiCtx.lineWidth = 2.8;
+      uiCtx.strokeStyle = "rgba(75, 227, 255, 0.92)";
+      uiCtx.stroke();
+      uiCtx.setLineDash([]);
+
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const len = Math.hypot(b.sx - a.sx, b.sy - a.sy);
+        if (len < 36) continue;
+        const mx = (a.sx + b.sx) / 2, my = (a.sy + b.sy) / 2;
+        const ang = Math.atan2(b.sy - a.sy, b.sx - a.sx);
+        uiCtx.save();
+        uiCtx.translate(mx, my);
+        uiCtx.rotate(ang);
+        uiCtx.beginPath();
+        uiCtx.moveTo(6, 0); uiCtx.lineTo(-5, -4.5); uiCtx.lineTo(-5, 4.5); uiCtx.closePath();
+        uiCtx.fillStyle = "#4be3ff";
+        uiCtx.strokeStyle = "#08121a";
+        uiCtx.lineWidth = 1.5;
+        uiCtx.stroke();
+        uiCtx.fill();
+        uiCtx.restore();
+      }
+    }
+
+    for (const p of pts) {
+      const isCur = p.idx === sweepTour.idx;
+      sweepScreenNodes.push({ idx: p.idx, sx: p.sx, sy: p.sy, lm: p.lm });
+      if (p.sx < -40 || p.sx > w + 40 || p.sy < -40 || p.sy > h + 40) continue;
+      const r = isCur ? 15 : 11.5;
+      if (isCur) {
+        uiCtx.beginPath();
+        uiCtx.arc(p.sx, p.sy, r + 6, 0, Math.PI * 2);
+        uiCtx.fillStyle = "rgba(75, 227, 255, 0.24)";
+        uiCtx.fill();
+      }
+      uiCtx.beginPath();
+      uiCtx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+      uiCtx.fillStyle = p.done ? "#2f9e5b" : (isCur ? "#f5be58" : "#0e1d2b");
+      uiCtx.fill();
+      uiCtx.lineWidth = isCur ? 2.6 : 2;
+      uiCtx.strokeStyle = isCur ? "#ffffff" : "#4be3ff";
+      uiCtx.stroke();
+
+      uiCtx.font = `700 ${isCur ? 12 : 10.5}px "Microsoft YaHei", sans-serif`;
+      uiCtx.textAlign = "center";
+      uiCtx.textBaseline = "middle";
+      uiCtx.fillStyle = p.done ? "#eafff1" : (isCur ? "#15120c" : "#d9f8ff");
+      uiCtx.fillText(p.done ? "✓" : String(p.idx + 1), p.sx, p.sy + 0.5);
+    }
+    uiCtx.restore();
+  }
+
+  function pickSweepStep(sx, sy, radius = 20) {
+    if (!sweepTour || !sweepScreenNodes.length) return -1;
+    let best = -1, bestD = radius;
+    for (const n of sweepScreenNodes) {
+      const d = Math.hypot(n.sx - sx, n.sy - sy);
+      if (d <= bestD) { bestD = d; best = n.idx; }
+    }
+    return best;
+  }
+
+  function renderSweepBar() {
+    if (!sweepBar) return;
+    if (!sweepTour || !sweepTour.points.length) {
+      sweepBar.style.display = "none";
+      return;
+    }
+    const lm = sweepTour.points[sweepTour.idx];
+    const doneCnt = sweepTour.points.filter(x => collected.has(x.id)).length;
+    document.getElementById("swProgress").textContent = `扫图 ${sweepTour.idx + 1}/${sweepTour.points.length} (已完 ${doneCnt})`;
+    document.getElementById("swName").textContent = lm.name;
+    document.getElementById("swSub").textContent = `${lm.cat} · ${lm.nearText}`;
+    const btn = document.getElementById("swDoneNextBtn");
+    if (btn) {
+      const isDone = collected.has(lm.id);
+      btn.innerHTML = `${lineIco("check", "sm")}${isDone ? "飞往下一站" : "打卡并下一站"}`;
+    }
+    sweepBar.style.display = "flex";
+    if (typeof renderMiniPrompter === "function") renderMiniPrompter();
+  }
+
+  function selectSweepStep(idx, fly = true) {
+    if (!sweepTour || !sweepTour.points.length) return;
+    sweepTour.idx = (idx + sweepTour.points.length) % sweepTour.points.length;
+    const lm = sweepTour.points[sweepTour.idx];
+    selectedId = lm.id;
+    renderSweepBar();
+    if (fly) {
+      targetCam = { x: lm.wx, y: lm.wy, zoom: Math.max(camZoom, 0.42) };
+      triggerMapPulse(lm.wx, lm.wy);
+    }
+    needsRender = true;
+  }
+
+  function completeCurrentSweepAndNext() {
+    if (!sweepTour || !sweepTour.points.length) return;
+    const cur = sweepTour.points[sweepTour.idx];
+    if (!collected.has(cur.id)) {
+      collected.add(cur.id);
+      lastDonePos = [cur.wx, cur.wy];
+      saveProgress();
+      renderCatalogSidebar();
+    }
+    // 找下一个尚未完成的站点
+    let nextIdx = -1;
+    for (let offset = 1; offset <= sweepTour.points.length; offset++) {
+      const cand = (sweepTour.idx + offset) % sweepTour.points.length;
+      if (!collected.has(sweepTour.points[cand].id)) { nextIdx = cand; break; }
+    }
+    if (nextIdx >= 0) {
+      selectSweepStep(nextIdx, true);
+      showHotkeyToast(`已打卡「${cur.name}」→ 飞往第 ${nextIdx + 1} 站`);
+    } else {
+      renderSweepBar();
+      needsRender = true;
+      showHotkeyToast(`太棒了！本轮 ${sweepTour.points.length} 处扫图点位已全部完成`);
+    }
+  }
+
+  function fitSweepRoute() {
+    if (!sweepTour || !sweepTour.points.length) return;
+    fitLandmarks(sweepTour.points);
+    needsRender = true;
+  }
+
+  function stopSmartSweep(silent = false) {
+    if (!sweepTour) return;
+    sweepTour = null;
+    sweepScreenNodes = [];
+    if (sweepBar) sweepBar.style.display = "none";
+    needsRender = true;
+    if (typeof renderMiniPrompter === "function") renderMiniPrompter();
+    if (!silent) showHotkeyToast("已退出智能扫图路线");
+  }
+
+  function startSmartSweep() {
+    const rawTodos = getVisibleTodoLandmarks(false);
+    const todos = rawTodos.filter(lm => !isSweepExcluded(lm));
+    const skipped = rawTodos.length - todos.length;
+    if (!todos.length) {
+      showHotkeyToast(skipped > 0
+        ? "智能扫图默认排除服装/餐饮/武器店/载具服务/任务/ATM，当前无其他未完成点"
+        : "当前已勾选分类没有未完成点位可规划");
+      return;
+    }
+    if (isGuideOpen()) closeGuideDrawer();
+    closeAnimated(detailPopup);
+    const [ax, ay] = getAnchorPos();
+    const { route, totalOriginal, capped } = optimizeTourOrder(todos, ax, ay, 60);
+    sweepTour = { points: route, idx: 0, totalOriginal, capped, label: "智能扫图" };
+    renderSweepBar();
+    selectSweepStep(0, true);
+    const skipHint = skipped > 0 ? "（已自动排除商店/服务/任务/ATM）" : "";
+    showHotkeyToast(
+      capped
+        ? `已规划视野附近 ${route.length} 点（共 ${totalOriginal} 点）${skipHint}`
+        : `已规划 ${route.length} 点最优扫图路线${skipHint}`
+    );
+  }
+
+  document.getElementById("sweepPlanBtn").onclick = () => {
+    if (sweepTour) stopSmartSweep(); else startSmartSweep();
+  };
+  document.getElementById("nearestTodoBtn").onclick = () => flyToNearestTodo();
+  document.getElementById("swDoneNextBtn").onclick = () => completeCurrentSweepAndNext();
+  document.getElementById("swPrevBtn").onclick = () => selectSweepStep((sweepTour ? sweepTour.idx : 0) - 1, true);
+  document.getElementById("swNextBtn").onclick = () => selectSweepStep((sweepTour ? sweepTour.idx : 0) + 1, true);
+  document.getElementById("swFitBtn").onclick = () => fitSweepRoute();
+  document.getElementById("swCloseBtn").onclick = () => stopSmartSweep();
+
+  // ============ 桌面「置顶小地图」与「极简悬浮小图标」三态平滑切换 ============
+  let desktopViewMode = "normal"; // "normal" | "minimap" | "icon"
+  let desktopTopMost = true;
+  const MINI_OPACITY_STEPS = [1.0, 0.88, 0.74];
+  let miniOpacityIdx = 0;
+
+  function isNativeDesktopHost() {
+    return !!(window.__GTA_DESKTOP_HOST__ || (window.chrome && window.chrome.webview));
+  }
+
+  function postDesktopMsg(cmd) {
+    try {
+      if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function") {
+        window.chrome.webview.postMessage(cmd);
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function triggerViewTransitionAnim() {
+    const appEl = document.getElementById("app");
+    if (!appEl) return;
+    appEl.classList.remove("view-animating");
+    void appEl.offsetWidth;
+    appEl.classList.add("view-animating");
+    setTimeout(() => appEl.classList.remove("view-animating"), 260);
+  }
+
+  function renderMiniPrompter() {
+    // 在小地图模式下，仅当有活跃攻略或扫图路线时在底部浮出单行极简胶囊
+    const pill = document.getElementById("miniRoutePill");
+    const titleEl = document.getElementById("mrpTitle");
+    const doneBtn = document.getElementById("mrpDone");
+    if (!pill || !titleEl || !doneBtn) return;
+    if (desktopViewMode !== "minimap") {
+      pill.classList.remove("show");
+      return;
+    }
+    const native = isNativeDesktopHost();
+    const tmBtn = document.getElementById("mmTopMostBtn");
+    const opBtn = document.getElementById("mmOpacityBtn");
+    if (tmBtn) tmBtn.style.display = native ? "inline-flex" : "none";
+    if (opBtn) opBtn.style.display = native ? "inline-flex" : "none";
+
+    if (activeGuide && Array.isArray(activeGuide.steps) && activeGuide.steps.length) {
+      const st = activeGuide.steps[activeGuideStepIdx] || activeGuide.steps[0];
+      const done = isGuideStepDone(activeGuide.id, st.order) || (st.landmarkId && collected.has(st.landmarkId));
+      titleEl.textContent = `${st.order}/${activeGuide.steps.length} · ${st.title}`;
+      doneBtn.textContent = done ? "✓" : "记完成";
+      doneBtn.classList.toggle("active", !done);
+      pill.classList.add("show");
+      return;
+    }
+    if (sweepTour && sweepTour.points.length) {
+      const lm = sweepTour.points[sweepTour.idx];
+      const isDone = collected.has(lm.id);
+      titleEl.textContent = `${sweepTour.idx + 1}/${sweepTour.points.length} · ${lm.name}`;
+      doneBtn.textContent = isDone ? "下一站" : "✓ 打卡";
+      doneBtn.classList.add("active");
+      pill.classList.add("show");
+      return;
+    }
+    pill.classList.remove("show");
+  }
+
+  function applyDesktopViewMode(mode, notifyHost = true) {
+    const valid = (mode === "minimap" || mode === "icon") ? mode : "normal";
+    const changed = desktopViewMode !== valid;
+    desktopViewMode = valid;
+    document.body.classList.toggle("native-host", isNativeDesktopHost());
+    document.body.classList.toggle("minimap-mode", valid === "minimap");
+    document.body.classList.toggle("icon-mode", valid === "icon");
+    if (valid !== "normal") closeAllCenterModals();
+    if (changed) triggerViewTransitionAnim();
+    if (notifyHost) postDesktopMsg(`mode:${valid}`);
+    renderMiniPrompter();
+    setTimeout(() => { needsRender = true; }, 90);
+    setTimeout(() => { needsRender = true; }, 220);
+  }
+
+  window.__onDesktopState = (mode, topMost, opacityVal) => {
+    const m = (mode === "minimap" || mode === "icon" || mode === "normal") ? mode : (mode ? "minimap" : "normal");
+    desktopTopMost = !!topMost;
+    const tmBtn = document.getElementById("mmTopMostBtn");
+    if (tmBtn) tmBtn.classList.toggle("active", desktopTopMost);
+    if (typeof opacityVal === "number") {
+      const opBtn = document.getElementById("mmOpacityBtn");
+      if (opBtn) opBtn.textContent = `${Math.round(opacityVal * 100)}%`;
+    }
+    applyDesktopViewMode(m, false);
+  };
+
+  const miniMapBtn = document.getElementById("miniMapBtn");
+  if (miniMapBtn) miniMapBtn.onclick = () => applyDesktopViewMode(desktopViewMode === "normal" ? "minimap" : "normal");
+  const gdMiniBtn = document.getElementById("gdMiniBtn");
+  if (gdMiniBtn) gdMiniBtn.onclick = () => applyDesktopViewMode("minimap");
+  const swMiniBtn = document.getElementById("swMiniBtn");
+  if (swMiniBtn) swMiniBtn.onclick = () => applyDesktopViewMode("minimap");
+  document.getElementById("mmToIconBtn").onclick = () => applyDesktopViewMode("icon");
+  document.getElementById("mmRestoreBtn").onclick = () => applyDesktopViewMode("normal");
+  document.getElementById("mmTopMostBtn").onclick = () => {
+    desktopTopMost = !desktopTopMost;
+    document.getElementById("mmTopMostBtn").classList.toggle("active", desktopTopMost);
+    postDesktopMsg(desktopTopMost ? "topmost:on" : "topmost:off");
+  };
+  document.getElementById("mmOpacityBtn").onclick = () => {
+    miniOpacityIdx = (miniOpacityIdx + 1) % MINI_OPACITY_STEPS.length;
+    const val = MINI_OPACITY_STEPS[miniOpacityIdx];
+    document.getElementById("mmOpacityBtn").textContent = `${Math.round(val * 100)}%`;
+    postDesktopMsg(`opacity:${val.toFixed(2)}`);
+  };
+
+  // 小地图极简底部路线条事件
+  document.getElementById("mrpPrev").onclick = () => {
+    if (activeGuide) selectGuideStep(activeGuideStepIdx - 1, true);
+    else if (sweepTour) selectSweepStep(sweepTour.idx - 1, true);
+  };
+  document.getElementById("mrpNext").onclick = () => {
+    if (activeGuide) selectGuideStep(activeGuideStepIdx + 1, true);
+    else if (sweepTour) selectSweepStep(sweepTour.idx + 1, true);
+  };
+  document.getElementById("mrpDone").onclick = () => {
+    if (activeGuide && activeGuide.steps[activeGuideStepIdx]) {
+      const st = activeGuide.steps[activeGuideStepIdx];
+      toggleGuideStepDone(activeGuide.id, st.order);
+      if (st.landmarkId && isGuideStepDone(activeGuide.id, st.order) && !collected.has(st.landmarkId)) {
+        collected.add(st.landmarkId);
+        saveProgress();
+        renderCatalogSidebar();
+      }
+      renderGuideSteps();
+      renderMiniPrompter();
+      needsRender = true;
+    } else if (sweepTour) {
+      completeCurrentSweepAndNext();
+    }
+  };
+
+  // 悬浮小图标交互：单击展开小地图、按住拖动位置、右键直接还原大地图
+  const miniIconBtn = document.getElementById("miniIconBtn");
+  if (miniIconBtn) {
+    let iconDownPos = null;
+    let iconDragged = false;
+    miniIconBtn.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      iconDownPos = [e.screenX, e.screenY];
+      iconDragged = false;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!iconDownPos || desktopViewMode !== "icon") return;
+      if (Math.hypot(e.screenX - iconDownPos[0], e.screenY - iconDownPos[1]) > 5) {
+        iconDragged = true;
+        iconDownPos = null;
+        postDesktopMsg("window:drag");
+      }
+    });
+    window.addEventListener("mouseup", () => { iconDownPos = null; });
+    miniIconBtn.onclick = () => {
+      if (iconDragged) { iconDragged = false; return; }
+      applyDesktopViewMode("minimap");
+    };
+    miniIconBtn.oncontextmenu = (e) => {
+      e.preventDefault();
+      applyDesktopViewMode("normal");
+    };
+  }
+
   // ============ 桌面端全局快捷键与速查浮层 ============
   const shortcutModal = document.getElementById("shortcutModal");
   const hotkeyToast = document.getElementById("hotkeyToast");
@@ -5256,13 +7056,13 @@
   const isGuideStepMode = () => isGuideOpen() && gdStepView.style.display !== "none" && !!activeGuide;
 
   function closeAllCenterModals(except = null) {
-    for (const m of [shortcutModal, updateModal, lanModal, peerModal, compendiumModal, saveModal]) {
+    for (const m of [pinModal, myPinsModal, shortcutModal, updateModal, lanModal, peerModal, compendiumModal, saveModal]) {
       if (m && m !== except && isOverlayOpen(m)) closeAnimated(m);
     }
   }
 
   function anyCenterModalOpen() {
-    return [shortcutModal, updateModal, lanModal, peerModal, compendiumModal, saveModal].some(isOverlayOpen);
+    return [pinModal, myPinsModal, shortcutModal, updateModal, lanModal, peerModal, compendiumModal, saveModal].some(isOverlayOpen);
   }
 
   function toggleShortcutModal() {
@@ -5330,6 +7130,10 @@
         if (ae === searchInput && isOverlayOpen(searchPopup)) closeAnimated(searchPopup);
         return;
       }
+      if (desktopViewMode === "icon") { applyDesktopViewMode("minimap"); return; }
+      if (desktopViewMode === "minimap") { applyDesktopViewMode("normal"); return; }
+      if (isOverlayOpen(pinModal)) { closeAnimated(pinModal); return; }
+      if (isOverlayOpen(myPinsModal)) { closeAnimated(myPinsModal); return; }
       if (isOverlayOpen(shortcutModal)) { closeAnimated(shortcutModal); return; }
       if (isOverlayOpen(updateModal)) { closeAnimated(updateModal); return; }
       if (isOverlayOpen(lanModal)) { closeAnimated(lanModal); return; }
@@ -5344,6 +7148,7 @@
         return;
       }
       if (isGuideOpen()) { closeGuideDrawer(); return; }
+      if (sweepTour) { stopSmartSweep(); return; }
       return;
     }
 
@@ -5454,6 +7259,46 @@
       document.getElementById("toggleAreasBtn").click();
       showHotkeyToast(`区域地名：${showAreas ? "开" : "关"}`);
       return;
+    }
+    if (lower === "b" || key === "F2") {
+      e.preventDefault();
+      applyDesktopViewMode(desktopViewMode === "normal" ? "minimap" : "normal");
+      return;
+    }
+    if (lower === "p") {
+      e.preventDefault();
+      if (sweepTour) stopSmartSweep(); else startSmartSweep();
+      return;
+    }
+    if (lower === "n") {
+      e.preventDefault();
+      flyToNearestTodo();
+      return;
+    }
+
+    // 9. 智能扫图巡航快捷键：,/. 切站，Space/Enter 打卡并下一站，V 全路线
+    if (sweepTour && sweepTour.points.length) {
+      if (key === "," || key === "<" || key === "PageUp") {
+        e.preventDefault();
+        selectSweepStep(sweepTour.idx - 1, true);
+        return;
+      }
+      if (key === "." || key === ">" || key === "PageDown") {
+        e.preventDefault();
+        selectSweepStep(sweepTour.idx + 1, true);
+        return;
+      }
+      if (key === "v" || lower === "v") {
+        e.preventDefault();
+        fitSweepRoute();
+        showHotkeyToast("已缩放至扫图全路线");
+        return;
+      }
+      if ((key === " " || key === "Enter") && !isOverlayOpen(detailPopup)) {
+        e.preventDefault();
+        completeCurrentSweepAndNext();
+        return;
+      }
     }
 
     // 9. 点位详情卡操作：Space/Enter 完成打卡，F 居中定位

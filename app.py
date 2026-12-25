@@ -169,6 +169,7 @@ def _resolve_sg_root() -> Path:
 SG_ART_DIR = _resolve_sg_root() / "ui" / "art"
 PROGRESS_PATH = DATA_DIR / "progress.json"
 SAVE_REPORT_PATH = DATA_DIR / "save_report.json"
+SAVE_HISTORY_PATH = DATA_DIR / "save_history.json"
 PEER_CONFIG_PATH = DATA_DIR / "peer_config.json"
 DISCOVERY_PORT = 18765
 DISCOVERY_MAGIC = b"GTA6_MAP_DISCOVER_V1"
@@ -176,8 +177,40 @@ DISCOVERY_MAGIC = b"GTA6_MAP_DISCOVER_V1"
 _PROGRESS_LOCK = threading.Lock()
 
 
+def _normalize_custom_pins(raw_pins) -> list[dict]:
+    """规范化个人自定义标点列表（支持软删除 tombstone 以供多端 LWW 合并同步）。"""
+    if not isinstance(raw_pins, list):
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for p in raw_pins:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("id") or "").strip()[:64]
+        if not pid or pid in seen:
+            continue
+        try:
+            x = float(p.get("x"))
+            y = float(p.get("y"))
+        except Exception:
+            continue
+        seen.add(pid)
+        out.append({
+            "id": pid,
+            "x": round(x, 6),
+            "y": round(y, 6),
+            "title": str(p.get("title") or "未命名便签")[:80],
+            "note": str(p.get("note") or "")[:600],
+            "color": str(p.get("color") or "#f5be58")[:24],
+            "icon": str(p.get("icon") or "flag")[:24],
+            "updatedAt": int(p.get("updatedAt") or 1),
+            "deleted": bool(p.get("deleted", False)),
+        })
+    return out
+
+
 def _load_progress_doc() -> dict:
-    """读取 progress.json，并兼容旧格式补全按时间戳记录的 ops 字段（用于双向同步防冲突）。"""
+    """读取 progress.json，并兼容旧格式补全 ops 与 customPins 字段（用于双向同步防冲突）。"""
     if PROGRESS_PATH.exists():
         try:
             doc = json.loads(PROGRESS_PATH.read_text(encoding="utf-8"))
@@ -200,12 +233,14 @@ def _load_progress_doc() -> dict:
         sk = str(i)
         if sk not in ops:
             ops[sk] = [1, base_ts]
+    custom_pins = _normalize_custom_pins(doc.get("customPins"))
     return {
         "count": len(ids),
         "updatedAt": doc.get("updatedAt") or "",
         "rev": rev,
         "collectedIds": ids,
         "ops": ops,
+        "customPins": custom_pins,
     }
 
 
@@ -217,11 +252,11 @@ def _write_progress_doc(doc: dict) -> dict:
     return doc
 
 
-def save_progress_from_ids(new_ids: list[int]) -> dict:
+def save_progress_from_ids(new_ids: list[int] | None = None, custom_pins: list[dict] | None = None) -> dict:
     with _PROGRESS_LOCK:
         cur = _load_progress_doc()
         old_set = set(cur["collectedIds"])
-        new_set = {int(x) for x in new_ids}
+        new_set = old_set if new_ids is None else {int(x) for x in new_ids}
         now_ms = int(time.time() * 1000)
         ops = dict(cur["ops"])
         for i in (new_set - old_set):
@@ -229,18 +264,20 @@ def save_progress_from_ids(new_ids: list[int]) -> dict:
         for i in (old_set - new_set):
             ops[str(i)] = [0, now_ms]
         ids_sorted = sorted(new_set)
+        pins_final = cur["customPins"] if custom_pins is None else _normalize_custom_pins(custom_pins)
         doc = {
             "count": len(ids_sorted),
             "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
             "rev": now_ms,
             "collectedIds": ids_sorted,
             "ops": ops,
+            "customPins": pins_final,
         }
         return _write_progress_doc(doc)
 
 
 def merge_progress_remote(remote_doc: dict) -> tuple[dict, bool]:
-    """按每个点位最后操作时间戳（LWW）双向合并进度，勾选与取消勾选均不冲突。"""
+    """按每个点位与便签最后操作时间戳（LWW）双向合并进度，勾选、取消勾选与插旗均不冲突。"""
     with _PROGRESS_LOCK:
         cur = _load_progress_doc()
         merged_ops = dict(cur["ops"])
@@ -266,6 +303,16 @@ def merge_progress_remote(remote_doc: dict) -> tuple[dict, bool]:
                     merged_ops[sk] = [rv, rts]
                     changed = True
 
+        # LWW 合并个人自定义标点（customPins）
+        merged_pins_map = {p["id"]: dict(p) for p in cur["customPins"]}
+        for rp in _normalize_custom_pins(remote_doc.get("customPins")):
+            lp = merged_pins_map.get(rp["id"])
+            if lp is None or rp["updatedAt"] > lp["updatedAt"]:
+                if lp != rp:
+                    merged_pins_map[rp["id"]] = rp
+                    changed = True
+        merged_pins = list(merged_pins_map.values())
+
         new_ids = sorted(int(k) for k, (v, _) in merged_ops.items() if v == 1)
         if not changed and new_ids == cur["collectedIds"]:
             return cur, False
@@ -277,6 +324,7 @@ def merge_progress_remote(remote_doc: dict) -> tuple[dict, bool]:
             "rev": now_ms,
             "collectedIds": new_ids,
             "ops": merged_ops,
+            "customPins": merged_pins,
         }
         return _write_progress_doc(doc), True
 
@@ -1093,10 +1141,8 @@ def make_handler(state: MapState):
                 return
 
             if path == "/api/progress":
-                if PROGRESS_PATH.exists():
-                    self._send(PROGRESS_PATH.read_bytes(), "application/json; charset=utf-8")
-                else:
-                    self._send(b'{"collectedIds":[],"count":0,"updatedAt":"","rev":0}', "application/json; charset=utf-8")
+                doc = _load_progress_doc()
+                self._send(json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
 
             if path == "/api/save-report":
@@ -1104,6 +1150,40 @@ def make_handler(state: MapState):
                     self._send(SAVE_REPORT_PATH.read_bytes(), "application/json; charset=utf-8")
                 else:
                     self._send(b"{}", "application/json; charset=utf-8")
+                return
+
+            if path == "/api/save-history":
+                items: list[dict] = []
+                if SAVE_HISTORY_PATH.exists():
+                    try:
+                        d = json.loads(SAVE_HISTORY_PATH.read_text(encoding="utf-8"))
+                        if isinstance(d, list):
+                            items = d
+                        elif isinstance(d, dict) and isinstance(d.get("snapshots"), list):
+                            items = d["snapshots"]
+                    except Exception:
+                        items = []
+                if not items and SAVE_REPORT_PATH.exists():
+                    try:
+                        rep = json.loads(SAVE_REPORT_PATH.read_text(encoding="utf-8"))
+                        if rep.get("slot"):
+                            prof = rep.get("profile") or {}
+                            tr_sum = (rep.get("trophies") or {}).get("summary") or {}
+                            items = [{
+                                "parsedAt": rep.get("parsedAt") or "",
+                                "platform": rep.get("platform") or "xbox",
+                                "slot": rep.get("slot") or "",
+                                "title": rep.get("title") or "",
+                                "chapter": int(prof.get("chapter") or 0),
+                                "storyPercent": float(rep.get("storyPercent") or 0),
+                                "overallPercent": float(rep.get("overallPercent") or 0),
+                                "mappedToMapCount": int(rep.get("mappedToMapCount") or 0),
+                                "trophiesDoneCount": int(tr_sum.get("doneTotal") or 0),
+                                "playtimeHours": float((prof.get("playtimeHours") or {}).get("total") or 0),
+                            }]
+                    except Exception:
+                        pass
+                self._send(json.dumps({"ok": True, "snapshots": items}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
 
             if path == "/api/saves":
@@ -1284,8 +1364,15 @@ def make_handler(state: MapState):
                     length = int(self.headers.get("Content-Length", "0"))
                     raw = self.rfile.read(length) if length > 0 else b"{}"
                     body = json.loads(raw.decode("utf-8"))
-                    doc = save_progress_from_ids(body.get("collectedIds") or [])
-                    self._send(json.dumps({"ok": True, "count": doc["count"], "rev": doc["rev"]}).encode("utf-8"), "application/json; charset=utf-8")
+                    c_ids = body.get("collectedIds") if "collectedIds" in body else None
+                    c_pins = body.get("customPins") if "customPins" in body else None
+                    doc = save_progress_from_ids(c_ids, c_pins)
+                    self._send(json.dumps({
+                        "ok": True,
+                        "count": doc["count"],
+                        "pinCount": len([p for p in doc["customPins"] if not p.get("deleted")]),
+                        "rev": doc["rev"],
+                    }).encode("utf-8"), "application/json; charset=utf-8")
                 except Exception as exc:
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)

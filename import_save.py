@@ -809,19 +809,34 @@ def parse_jsav_and_sync(
     # 4. 合并写入 data/progress.json
     progress_path = DATA_DIR / "progress.json"
     existing_ids: set[int] = set()
-    if merge_existing and progress_path.exists():
+    existing_ids: set[int] = set()
+    existing_ops: dict[str, Any] = {}
+    existing_pins: list[dict[str, Any]] = []
+    if progress_path.exists():
         try:
             old = json.loads(progress_path.read_text(encoding="utf-8"))
-            existing_ids = {int(x) for x in (old.get("collectedIds") or [])}
+            if merge_existing:
+                existing_ids = {int(x) for x in (old.get("collectedIds") or [])}
+                if isinstance(old.get("ops"), dict):
+                    existing_ops = dict(old.get("ops"))
+            if isinstance(old.get("customPins"), list):
+                existing_pins = list(old.get("customPins"))
         except Exception:
             existing_ids = set()
 
     merged_ids = sorted(existing_ids | matched_ids)
+    now_ms = int(time.time() * 1000)
+    for mid in matched_ids:
+        if str(mid) not in existing_ops:
+            existing_ops[str(mid)] = [1, now_ms]
     progress_payload = {
         "count": len(merged_ids),
         "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "rev": now_ms,
         "sourceSave": f"[{platform.upper()}] {slot} ({title})",
         "collectedIds": merged_ids,
+        "ops": existing_ops,
+        "customPins": existing_pins,
     }
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     progress_path.write_text(json.dumps(progress_payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -863,8 +878,150 @@ def parse_jsav_and_sync(
         "mappedItems": matched_details,
     }
     report_path = DATA_DIR / "save_report.json"
+    prev_report: dict[str, Any] | None = None
+    if report_path.exists():
+        try:
+            prev_report = json.loads(report_path.read_text(encoding="utf-8"))
+        except Exception:
+            prev_report = None
+
+    report["sessionDiff"] = _compute_session_diff_and_save_history(report, prev_report)
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
+
+
+def _compute_session_diff_and_save_history(report: dict[str, Any], prev_report: dict[str, Any] | None) -> dict[str, Any]:
+    """计算本次存档同步相对上次快照的进度变化战报，并追加轻量化历史曲线快照至 data/save_history.json。"""
+    history_path = DATA_DIR / "save_history.json"
+    snapshots: list[dict[str, Any]] = []
+    if history_path.exists():
+        try:
+            raw = json.loads(history_path.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                snapshots = raw
+            elif isinstance(raw, dict) and isinstance(raw.get("snapshots"), list):
+                snapshots = raw["snapshots"]
+        except Exception:
+            snapshots = []
+
+    def _to_snap(r: dict[str, Any]) -> dict[str, Any]:
+        prof = r.get("profile") or {}
+        tr_items = (r.get("trophies") or {}).get("items") or []
+        tr_done_ids = sorted(str(t.get("id") or "") for t in tr_items if t.get("state") == "done" and t.get("id"))
+        ch = r.get("compendiumHashes") or {}
+        m_ids = sorted(int(x["id"]) for x in (r.get("mappedItems") or []) if x.get("id") is not None)
+        cl_map = {str(c.get("label") or ""): float(c.get("value") or 0) for c in (r.get("checklist") or []) if c.get("label")}
+        return {
+            "parsedAt": r.get("parsedAt") or "",
+            "platform": r.get("platform") or "xbox",
+            "slot": r.get("slot") or "",
+            "title": r.get("title") or "",
+            "chapter": int(prof.get("chapter") or 0),
+            "storyPercent": round(float(r.get("storyPercent") or 0.0), 2),
+            "overallPercent": round(float(r.get("overallPercent") or 0.0), 2),
+            "mappedToMapCount": int(r.get("mappedToMapCount") or 0),
+            "trophiesDoneCount": len(tr_done_ids),
+            "trophiesDoneIds": tr_done_ids,
+            "mappedLandmarkIds": m_ids,
+            "playtimeHours": round(float((prof.get("playtimeHours") or {}).get("total") or 0.0), 2),
+            "compendiumCounts": {
+                "vehicles": len(ch.get("vehicles") or {}),
+                "weapons": len(ch.get("weapons") or {}),
+                "animals": len(ch.get("animals") or {}),
+            },
+            "checklistVals": cl_map,
+        }
+
+    # 若尚无历史记录但已有旧 save_report，先补记旧快照作对比基线
+    if not snapshots and prev_report and prev_report.get("slot"):
+        snapshots.append(_to_snap(prev_report))
+
+    cur_snap = _to_snap(report)
+    prev_snap = snapshots[-1] if snapshots else None
+
+    diff: dict[str, Any] = {
+        "hasPrev": bool(prev_snap),
+        "prevParsedAt": prev_snap.get("parsedAt", "") if prev_snap else "",
+        "prevSlot": prev_snap.get("slot", "") if prev_snap else "",
+        "prevTitle": prev_snap.get("title", "") if prev_snap else "",
+        "overallDelta": 0.0,
+        "storyDelta": 0.0,
+        "playtimeDelta": 0.0,
+        "chapterPrev": int(prev_snap.get("chapter") or 0) if prev_snap else cur_snap["chapter"],
+        "chapterCur": cur_snap["chapter"],
+        "newTrophies": [],
+        "newLandmarks": [],
+        "compendiumDelta": {"vehicles": 0, "weapons": 0, "animals": 0},
+        "checklistDeltas": [],
+        "hasAnyChange": False,
+    }
+
+    if prev_snap:
+        diff["overallDelta"] = round(cur_snap["overallPercent"] - float(prev_snap.get("overallPercent") or 0.0), 2)
+        diff["storyDelta"] = round(cur_snap["storyPercent"] - float(prev_snap.get("storyPercent") or 0.0), 2)
+        diff["playtimeDelta"] = round(cur_snap["playtimeHours"] - float(prev_snap.get("playtimeHours") or 0.0), 2)
+
+        prev_tr_set = set(prev_snap.get("trophiesDoneIds") or [])
+        cur_tr_items = (report.get("trophies") or {}).get("items") or []
+        new_trs = []
+        for t in cur_tr_items:
+            tid = str(t.get("id") or "")
+            if t.get("state") == "done" and tid and tid not in prev_tr_set:
+                new_trs.append({"id": tid, "name": t.get("name") or tid, "gamerScore": t.get("gamerScore") or 0, "grade": t.get("grade") or ""})
+        diff["newTrophies"] = new_trs
+
+        prev_lm_set = set(prev_snap.get("mappedLandmarkIds") or [])
+        new_lms = []
+        for x in (report.get("mappedItems") or []):
+            lid = x.get("id")
+            if lid is not None and int(lid) not in prev_lm_set:
+                new_lms.append({"id": int(lid), "name": x.get("name") or str(lid), "cat": x.get("cat") or ""})
+        diff["newLandmarks"] = new_lms[:30]
+
+        p_cc = prev_snap.get("compendiumCounts") or {}
+        c_cc = cur_snap["compendiumCounts"]
+        diff["compendiumDelta"] = {
+            "vehicles": int(c_cc["vehicles"]) - int(p_cc.get("vehicles") or 0),
+            "weapons": int(c_cc["weapons"]) - int(p_cc.get("weapons") or 0),
+            "animals": int(c_cc["animals"]) - int(p_cc.get("animals") or 0),
+        }
+
+        p_cl = prev_snap.get("checklistVals") or {}
+        cl_deltas = []
+        for row in (report.get("checklist") or []):
+            lbl = str(row.get("label") or "")
+            if not lbl or lbl not in p_cl:
+                continue
+            d_val = round(float(row.get("value") or 0.0) - float(p_cl.get(lbl) or 0.0), 2)
+            if abs(d_val) >= 0.01:
+                cl_deltas.append({"label": lbl, "delta": d_val, "cur": row.get("value"), "of": row.get("of")})
+        diff["checklistDeltas"] = cl_deltas[:12]
+
+        diff["hasAnyChange"] = bool(
+            abs(diff["overallDelta"]) >= 0.01
+            or abs(diff["storyDelta"]) >= 0.01
+            or diff["chapterCur"] != diff["chapterPrev"]
+            or len(new_trs) > 0
+            or len(new_lms) > 0
+            or any(v != 0 for v in diff["compendiumDelta"].values())
+            or len(cl_deltas) > 0
+        )
+
+    # 仅当无历史或本次有实质进度变化/切换了不同存档槽位时追加新快照，避免反复重导同一份存档刷屏
+    is_same_as_last = bool(
+        prev_snap
+        and prev_snap.get("slot") == cur_snap["slot"]
+        and not diff["hasAnyChange"]
+    )
+    if not is_same_as_last:
+        snapshots.append(cur_snap)
+        snapshots = snapshots[-30:]
+        try:
+            history_path.write_text(json.dumps({"snapshots": snapshots}, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    return diff
 
 
 def _is_jsav(raw: bytes) -> bool:

@@ -159,9 +159,28 @@ namespace GTA6MapCompanion
         private Process _serverProc;
         private WebView2 _webView;
         private Label _splashLabel;
+        private float _dpiScale = 1f;
+        private Size _normalMinSize;
+        private Rectangle _normalBounds;
+        private FormWindowState _normalWindowState = FormWindowState.Normal;
+        private Rectangle _miniBounds = Rectangle.Empty;
+        private Point _iconLocation = Point.Empty;
+        private string _viewMode = "normal"; // "normal" | "minimap" | "icon"
+        private System.Windows.Forms.Timer _animTimer;
+        private Rectangle _animStart;
+        private Rectangle _animTarget;
+        private int _animTick;
+        private int _animTotalTicks = 10;
+        private Action _animDone;
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool DestroyIcon(IntPtr handle);
+
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
         public MainWindow(string exeDir, string appDir)
         {
@@ -171,16 +190,16 @@ namespace GTA6MapCompanion
             _localUrl = "http://127.0.0.1:" + _port;
 
             Text = "GTA VI 全收集互动地图";
-            float dpiScale = 1f;
             try
             {
-                using (var g = CreateGraphics()) { dpiScale = Math.Max(1f, g.DpiX / 96f); }
+                using (var g = CreateGraphics()) { _dpiScale = Math.Max(1f, g.DpiX / 96f); }
             }
             catch { }
             var workArea = Screen.PrimaryScreen.WorkingArea;
-            Width = Math.Min((int)(1380 * dpiScale), (int)(workArea.Width * 0.92));
-            Height = Math.Min((int)(860 * dpiScale), (int)(workArea.Height * 0.92));
-            MinimumSize = new Size((int)(840 * dpiScale), (int)(560 * dpiScale));
+            Width = Math.Min((int)(1380 * _dpiScale), (int)(workArea.Width * 0.92));
+            Height = Math.Min((int)(860 * _dpiScale), (int)(workArea.Height * 0.92));
+            _normalMinSize = new Size((int)(840 * _dpiScale), (int)(560 * _dpiScale));
+            MinimumSize = _normalMinSize;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(20, 22, 26);
             Icon = CreateAppIcon();
@@ -251,6 +270,10 @@ namespace GTA6MapCompanion
             settings.IsStatusBarEnabled = false;
             settings.IsZoomControlEnabled = false;
             settings.AreBrowserAcceleratorKeysEnabled = true;
+            settings.IsWebMessageEnabled = true;
+
+            await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.__GTA_DESKTOP_HOST__ = true;");
+            _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
 
             // 点击外部链接（如游民原页）时交给系统默认浏览器打开，不在应用内弹出新窗
             _webView.CoreWebView2.NewWindowRequested += (s, ev) =>
@@ -273,6 +296,231 @@ namespace GTA6MapCompanion
             Controls.Add(_webView);
             _webView.BringToFront();
             _webView.CoreWebView2.Navigate(_localUrl);
+        }
+
+        private void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string msg = null;
+            try { msg = e.TryGetWebMessageAsString(); } catch { }
+            if (string.IsNullOrEmpty(msg)) return;
+
+            if (msg == "mode:minimap" || msg == "mini:on")
+            {
+                SwitchViewMode("minimap");
+            }
+            else if (msg == "mode:icon")
+            {
+                SwitchViewMode("icon");
+            }
+            else if (msg == "mode:normal" || msg == "mini:off")
+            {
+                SwitchViewMode("normal");
+            }
+            else if (msg == "window:drag")
+            {
+                try
+                {
+                    ReleaseCapture();
+                    SendMessage(Handle, 0xA1, 0x2, 0);
+                }
+                catch { }
+            }
+            else if (msg == "topmost:on")
+            {
+                TopMost = true;
+                UpdateWindowTitle();
+                NotifyWebDesktopState();
+            }
+            else if (msg == "topmost:off")
+            {
+                TopMost = false;
+                UpdateWindowTitle();
+                NotifyWebDesktopState();
+            }
+            else if (msg.StartsWith("opacity:", StringComparison.OrdinalIgnoreCase))
+            {
+                double val;
+                if (double.TryParse(msg.Substring(8), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out val))
+                {
+                    Opacity = Math.Max(0.45, Math.Min(1.0, val));
+                    NotifyWebDesktopState();
+                }
+            }
+        }
+
+        private void UpdateWindowTitle()
+        {
+            if (_viewMode == "minimap")
+                Text = TopMost ? "GTA VI 小地图 (置顶)" : "GTA VI 小地图";
+            else if (_viewMode == "icon")
+                Text = "GTA VI 地图";
+            else
+                Text = TopMost ? "GTA VI 全收集互动地图 (置顶)" : "GTA VI 全收集互动地图";
+        }
+
+        private void ApplyRoundedRegion(int radiusPx)
+        {
+            if (radiusPx <= 0)
+            {
+                Region = null;
+                return;
+            }
+            using (var gp = new GraphicsPath())
+            {
+                int w = Width, h = Height, d = radiusPx * 2;
+                gp.AddArc(0, 0, d, d, 180, 90);
+                gp.AddArc(w - d, 0, d, d, 270, 90);
+                gp.AddArc(w - d, h - d, d, d, 0, 90);
+                gp.AddArc(0, h - d, d, d, 90, 90);
+                gp.CloseFigure();
+                Region = new Region(gp);
+            }
+        }
+
+        private void AnimateBoundsTo(Rectangle target, int durationMs, Action onDone)
+        {
+            if (_animTimer != null)
+            {
+                _animTimer.Stop();
+                _animTimer.Dispose();
+                _animTimer = null;
+            }
+            _animStart = Bounds;
+            _animTarget = target;
+            _animTick = 0;
+            _animTotalTicks = Math.Max(6, durationMs / 15);
+            _animDone = onDone;
+
+            _animTimer = new System.Windows.Forms.Timer { Interval = 15 };
+            _animTimer.Tick += (s, ev) =>
+            {
+                _animTick++;
+                double t = Math.Min(1.0, (double)_animTick / _animTotalTicks);
+                double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
+                int nx = _animStart.X + (int)Math.Round((_animTarget.X - _animStart.X) * ease);
+                int ny = _animStart.Y + (int)Math.Round((_animTarget.Y - _animStart.Y) * ease);
+                int nw = Math.Max(48, _animStart.Width + (int)Math.Round((_animTarget.Width - _animStart.Width) * ease));
+                int nh = Math.Max(48, _animStart.Height + (int)Math.Round((_animTarget.Height - _animStart.Height) * ease));
+                Bounds = new Rectangle(nx, ny, nw, nh);
+                if (_viewMode == "icon") ApplyRoundedRegion((int)(20 * _dpiScale));
+                if (t >= 1.0)
+                {
+                    _animTimer.Stop();
+                    _animTimer.Dispose();
+                    _animTimer = null;
+                    Bounds = _animTarget;
+                    var cb = _animDone;
+                    _animDone = null;
+                    if (cb != null) cb();
+                }
+            };
+            _animTimer.Start();
+        }
+
+        private void SwitchViewMode(string targetMode)
+        {
+            if (_viewMode == targetMode) return;
+            string prevMode = _viewMode;
+
+            // 保存当前状态位置
+            if (prevMode == "normal")
+            {
+                _normalWindowState = WindowState;
+                _normalBounds = (WindowState == FormWindowState.Normal) ? Bounds : RestoreBounds;
+                if (WindowState != FormWindowState.Normal)
+                    WindowState = FormWindowState.Normal;
+            }
+            else if (prevMode == "minimap" && WindowState == FormWindowState.Normal)
+            {
+                _miniBounds = Bounds;
+            }
+            else if (prevMode == "icon")
+            {
+                _iconLocation = Location;
+            }
+
+            _viewMode = targetMode;
+            var wa = Screen.FromControl(this).WorkingArea;
+
+            if (targetMode == "minimap")
+            {
+                Region = null;
+                if (FormBorderStyle != FormBorderStyle.Sizable)
+                    FormBorderStyle = FormBorderStyle.Sizable;
+                MinimumSize = new Size((int)(300 * _dpiScale), (int)(220 * _dpiScale));
+                Rectangle dst;
+                if (_miniBounds != Rectangle.Empty && _miniBounds.Width >= 260 && _miniBounds.Height >= 180)
+                {
+                    dst = _miniBounds;
+                }
+                else
+                {
+                    int mw = Math.Min((int)(420 * _dpiScale), wa.Width - 32);
+                    int mh = Math.Min((int)(310 * _dpiScale), wa.Height - 32);
+                    int margin = (int)(18 * _dpiScale);
+                    dst = new Rectangle(wa.Right - mw - margin, wa.Bottom - mh - margin, mw, mh);
+                }
+                TopMost = true;
+                UpdateWindowTitle();
+                NotifyWebDesktopState();
+                AnimateBoundsTo(dst, 165, null);
+            }
+            else if (targetMode == "icon")
+            {
+                int sz = (int)(66 * _dpiScale);
+                MinimumSize = new Size(sz, sz);
+                Point loc;
+                if (_iconLocation != Point.Empty && wa.Contains(_iconLocation.X + 16, _iconLocation.Y + 16))
+                {
+                    loc = _iconLocation;
+                }
+                else
+                {
+                    int margin = (int)(22 * _dpiScale);
+                    loc = new Point(wa.Right - sz - margin, wa.Bottom - sz - margin);
+                }
+                FormBorderStyle = FormBorderStyle.None;
+                TopMost = true;
+                UpdateWindowTitle();
+                NotifyWebDesktopState();
+                AnimateBoundsTo(new Rectangle(loc.X, loc.Y, sz, sz), 150, () => ApplyRoundedRegion((int)(20 * _dpiScale)));
+            }
+            else // normal
+            {
+                Region = null;
+                if (FormBorderStyle != FormBorderStyle.Sizable)
+                    FormBorderStyle = FormBorderStyle.Sizable;
+                TopMost = false;
+                Opacity = 1.0;
+                MinimumSize = _normalMinSize;
+                Rectangle dst = (_normalBounds.Width >= 400 && _normalBounds.Height >= 300)
+                    ? _normalBounds
+                    : new Rectangle(wa.X + (wa.Width - 1200) / 2, wa.Y + (wa.Height - 780) / 2, 1200, 780);
+                UpdateWindowTitle();
+                NotifyWebDesktopState();
+                AnimateBoundsTo(dst, 175, () =>
+                {
+                    if (_normalWindowState == FormWindowState.Maximized)
+                        WindowState = FormWindowState.Maximized;
+                });
+            }
+        }
+
+        private void NotifyWebDesktopState()
+        {
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try
+            {
+                string js = string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    "window.__onDesktopState && window.__onDesktopState('{0}', {1}, {2:0.00});",
+                    _viewMode,
+                    TopMost ? "true" : "false",
+                    Opacity
+                );
+                _webView.CoreWebView2.ExecuteScriptAsync(js);
+            }
+            catch { }
         }
 
         private static bool LaunchEdgeAppFallback(string url)
