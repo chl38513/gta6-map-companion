@@ -1165,13 +1165,12 @@
   /* 手机竖屏专属：顶部悬浮搜索栏 + 底部 4 格均分导航栏（默认隐藏，仅竖屏显示） */
   #mobileTopBar, #mobileNavBar, #mobileMoreMenu, #sidebarBackdrop, #mobileSidebarClose { display: none; }
   @media (max-width: 768px), (max-height: 520px) {
+    /* 侧栏打开时不拦截地图手势，支持边看分类边拖动/缩放/点击地图 */
     #sidebarBackdrop {
-      display: block; position: absolute; inset: 0; z-index: 19;
-      background: rgba(0, 0, 0, 0.44);
-      opacity: 0; pointer-events: none;
-      transition: opacity 0.24s var(--ease-out);
+      display: none !important;
+      pointer-events: none !important;
     }
-    body.sidebar-open #sidebarBackdrop { opacity: 1; pointer-events: auto; }
+    body.sidebar-open #sidebarBackdrop { opacity: 0; pointer-events: none; }
     #mobileSidebarClose { display: none !important; }
     .brand { position: relative; }
   }
@@ -1225,11 +1224,15 @@
     .mnav-btn:active { background: rgba(255,255,255,0.08); }
     .mnav-ico { font-size: 17px; line-height: 1.1; }
     .mnav-txt { font-size: 11px; font-weight: 600; white-space: nowrap; }
-    #saveModal, #compendiumModal {
+    #saveModal, #compendiumModal, #peerModal {
       bottom: 0; height: 100dvh; backdrop-filter: none; -webkit-backdrop-filter: none;
       background: rgba(8, 10, 15, 0.80);
       padding-bottom: calc(58px + env(safe-area-inset-bottom));
       align-items: center;
+    }
+    #peerModal .lan-card {
+      max-height: calc(100dvh - 82px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+      overflow-y: auto;
     }
     .sm-card {
       width: 96vw;
@@ -1583,10 +1586,15 @@
   body.minimap-mode #mobileNavBar {
     display: none !important;
   }
+  body.minimap-mode #app {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+  }
   body.minimap-mode #miniMapBar {
     position: absolute; top: 8px; left: 8px; right: 8px; z-index: 42;
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     padding: 5px 7px; border-radius: 12px;
+    cursor: move;
     background: var(--glass-bg);
     backdrop-filter: blur(16px) saturate(145%); -webkit-backdrop-filter: blur(16px) saturate(145%);
     border: 1px solid var(--glass-border);
@@ -2296,7 +2304,7 @@
   </div>
 
   <!-- Android App 局域网同步电脑弹窗 -->
-  <div id="peerModal" style="position:absolute;inset:0;z-index:38;background:rgba(8,10,15,0.68);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;">
+  <div id="peerModal" style="position:absolute;inset:0;z-index:35;background:rgba(8,10,15,0.68);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;">
     <div class="lan-card" style="width:390px;max-width:94vw;text-align:left;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <span style="font-size:15px;font-weight:700;color:var(--text-strong);display:inline-flex;align-items:center;gap:7px;">
@@ -3159,15 +3167,21 @@
 
   // 手机竖屏底部导航栏激活态同步
   function syncMobileNavActive() {
-    const smOpen = saveModal && saveModal.style.display === "flex" && !saveModal.classList.contains("is-closing");
-    const cpOpen = compendiumModal && compendiumModal.style.display === "flex" && !compendiumModal.classList.contains("is-closing");
+    const smEl = document.getElementById("saveModal");
+    const cpEl = document.getElementById("compendiumModal");
+    const prEl = document.getElementById("peerModal");
+    const smOpen = smEl && smEl.style.display === "flex" && !smEl.classList.contains("is-closing");
+    const cpOpen = cpEl && cpEl.style.display === "flex" && !cpEl.classList.contains("is-closing");
+    const prOpen = prEl && prEl.style.display === "flex" && !prEl.classList.contains("is-closing");
     const gdOpen = guideDrawer && guideDrawer.classList.contains("open") && !guideDrawer.classList.contains("is-closing");
     const bSave = document.getElementById("mnavSave");
     const bComp = document.getElementById("mnavComp");
     const bGuide = document.getElementById("mnavGuide");
+    const bSync = document.getElementById("mnavSync");
     if (bSave) bSave.classList.toggle("active", !!smOpen);
     if (bComp) bComp.classList.toggle("active", !!cpOpen);
     if (bGuide) bGuide.classList.toggle("active", !!gdOpen);
+    if (bSync) bSync.classList.toggle("active", !!prOpen);
   }
 
   // ============ 通用丝滑进出场动画辅助与地图落点脉冲波纹 ============
@@ -3185,7 +3199,7 @@
       el.classList.add("is-entering");
       setTimeout(() => el.classList.remove("is-entering"), 260);
     }
-    if (el === saveModal || el === compendiumModal) syncMobileNavActive();
+    if (el.id === "saveModal" || el.id === "compendiumModal" || el.id === "peerModal") syncMobileNavActive();
   }
   function closeAnimated(el, onClosed = null) {
     if (!el || el.style.display === "none") {
@@ -3196,12 +3210,12 @@
     if (prev) clearTimeout(prev);
     el.classList.remove("is-entering");
     el.classList.add("is-closing");
-    if (el === saveModal || el === compendiumModal) syncMobileNavActive();
+    if (el.id === "saveModal" || el.id === "compendiumModal" || el.id === "peerModal") syncMobileNavActive();
     const tid = setTimeout(() => {
       el.classList.remove("is-closing");
       el.style.display = "none";
       _closeTimers.delete(el);
-      if (el === saveModal || el === compendiumModal) syncMobileNavActive();
+      if (el.id === "saveModal" || el.id === "compendiumModal" || el.id === "peerModal") syncMobileNavActive();
       if (onClosed) onClosed();
     }, 165);
     _closeTimers.set(el, tid);
@@ -5323,7 +5337,7 @@
       await Promise.all([loadProgress(), loadSaveReport()]);
       renderCatalogSidebar();
       needsRender = true;
-      peerModal.style.display = "none";
+      closeAnimated(peerModal);
       alert(`同步成功！已从电脑拉取 [${res.platform.toUpperCase()}] ${res.slot}（总完成度 ${res.overallPercent}%）${res.importedKeys ? " 及 Xbox 密钥" : ""}。`);
     } catch (err) {
       alert("从电脑拉取存档失败：" + err.message);
@@ -6449,6 +6463,7 @@
     const openNow = saveModal.style.display === "flex" && !saveModal.classList.contains("is-closing");
     if (openNow) { closeAnimated(saveModal); return; }
     closeAnimated(compendiumModal);
+    closeAnimated(peerModal);
     if (guideDrawer.classList.contains("open")) closeGuideDrawer();
     openSaveModal(saveReport && saveReport.slot ? "overview" : "extract");
   };
@@ -6456,23 +6471,29 @@
     const openNow = compendiumModal.style.display === "flex" && !compendiumModal.classList.contains("is-closing");
     if (openNow) { closeAnimated(compendiumModal); return; }
     closeAnimated(saveModal);
+    closeAnimated(peerModal);
     if (guideDrawer.classList.contains("open")) closeGuideDrawer();
     openCompendiumModal("vehicles");
   };
   document.getElementById("mnavGuide").onclick = () => {
-    if (guideDrawer.classList.contains("open")) {
+    if (guideDrawer.classList.contains("open") && !guideDrawer.classList.contains("is-closing")) {
       closeGuideDrawer();
     } else {
       closeAnimated(saveModal);
       closeAnimated(compendiumModal);
+      closeAnimated(peerModal);
       openGuideDrawer();
     }
     syncMobileNavActive();
   };
   document.getElementById("mnavSync").onclick = () => {
-    if (isAndroid) {
-      document.getElementById("peerSyncBtn").click();
-    }
+    if (!isAndroid) return;
+    const openNow = peerModal.style.display === "flex" && !peerModal.classList.contains("is-closing");
+    if (openNow) { closeAnimated(peerModal); return; }
+    closeAnimated(saveModal);
+    closeAnimated(compendiumModal);
+    if (guideDrawer.classList.contains("open")) closeGuideDrawer();
+    document.getElementById("peerSyncBtn").click();
   };
 
   // 手机扫码网页全屏切换（进入全屏保持竖屏；全屏中显示 #rotateBtn 可一键切换横竖屏）
@@ -8017,6 +8038,14 @@
   if (gdMiniBtn) gdMiniBtn.onclick = () => applyDesktopViewMode("minimap");
   const swMiniBtn = document.getElementById("swMiniBtn");
   if (swMiniBtn) swMiniBtn.onclick = () => applyDesktopViewMode("minimap");
+  const miniMapBarEl = document.getElementById("miniMapBar");
+  if (miniMapBarEl) {
+    miniMapBarEl.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || desktopViewMode !== "minimap") return;
+      if (e.target.closest("button")) return;
+      postDesktopMsg("window:drag");
+    });
+  }
   document.getElementById("mmToIconBtn").onclick = () => applyDesktopViewMode("icon");
   document.getElementById("mmRestoreBtn").onclick = () => applyDesktopViewMode("normal");
   document.getElementById("mmTopMostBtn").onclick = () => {

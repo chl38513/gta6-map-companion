@@ -445,8 +445,8 @@ namespace GTA6MapCompanion
             if (targetMode == "minimap")
             {
                 Region = null;
-                if (FormBorderStyle != FormBorderStyle.Sizable)
-                    FormBorderStyle = FormBorderStyle.Sizable;
+                if (FormBorderStyle != FormBorderStyle.None)
+                    FormBorderStyle = FormBorderStyle.None;
                 MinimumSize = new Size((int)(300 * _dpiScale), (int)(220 * _dpiScale));
                 Rectangle dst;
                 if (_miniBounds != Rectangle.Empty && _miniBounds.Width >= 260 && _miniBounds.Height >= 180)
@@ -463,7 +463,7 @@ namespace GTA6MapCompanion
                 TopMost = true;
                 UpdateWindowTitle();
                 NotifyWebDesktopState();
-                AnimateBoundsTo(dst, 165, null);
+                AnimateBoundsTo(dst, 165, () => ApplyRoundedRegion((int)(14 * _dpiScale)));
             }
             else if (targetMode == "icon")
             {
