@@ -8,8 +8,12 @@
 from __future__ import annotations
 
 import argparse
+from collections import OrderedDict
 import gzip
+import hashlib
 import json
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 import socket
 import struct
@@ -31,7 +35,150 @@ GITHUB_REPO = "chl38513/gta6-map-companion"
 ASSETS_BACKUP_TAG = "assets-backup"
 LMV_BACKUP_FILENAME = "gta6-map-lmv-backup.zip"
 IS_ANDROID = os.environ.get("GTA6_ANDROID") == "1"
+Z6_CACHE_MAX_BLOCKS = 4 if IS_ANDROID else 12
+Z6_CACHE_MAX_BYTES = (6 if IS_ANDROID else 16) * 1024 * 1024
+MAX_IMG_PROXY_BYTES = 10 * 1024 * 1024
+_GZIP_MIN_BYTES = 2048
+_GZIP_TYPES = (
+    "text/",
+    "application/json",
+    "application/javascript",
+    "application/manifest+json",
+    "image/svg+xml",
+)
+
+
+def _is_loopback_ip(ip: str) -> bool:
+    return str(ip or "").strip() in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _atomic_write_json(path: Path, obj: object) -> None:
+    raw = json.dumps(obj, ensure_ascii=False, indent=2).encode("utf-8")
+    _atomic_write_bytes(path, raw)
+
+
+_INDEX_HTML_CACHE: dict[str, object] = {"sig": None, "raw": b"", "gz": b"", "etag": ""}
+_INDEX_HTML_LOCK = threading.Lock()
+_STATIC_FILE_CACHE: dict[str, tuple[tuple[int, int], bytes, bytes, str, str]] = {}
+_STATIC_FILE_LOCK = threading.Lock()
+_STATIC_MIME = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+}
+_APP_LOGGER: logging.Logger | None = None
+_APP_LOG_LOCK = threading.Lock()
+
+
+def _get_logger() -> logging.Logger:
+    global _APP_LOGGER
+    with _APP_LOG_LOCK:
+        if _APP_LOGGER is not None:
+            return _APP_LOGGER
+        logger = logging.getLogger("gta6_map_companion")
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+        if not logger.handlers:
+            try:
+                DATA_DIR.mkdir(parents=True, exist_ok=True)
+                fh = RotatingFileHandler(
+                    DATA_DIR / "app.log",
+                    maxBytes=1_048_576,
+                    backupCount=2,
+                    encoding="utf-8",
+                )
+                fh.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
+                logger.addHandler(fh)
+            except OSError:
+                logger.addHandler(logging.NullHandler())
+        _APP_LOGGER = logger
+        return logger
+
+
+def _log_warn(scope: str, exc: BaseException | str) -> None:
+    try:
+        _get_logger().warning("%s: %s", scope, exc)
+    except Exception:
+        pass
+
+
+def _friendly_sync_error(raw: str) -> str:
+    txt = str(raw or "").strip()
+    low = txt.lower()
+    if "handshake operation timed out" in low or "timed out" in low or "timeouterror" in low:
+        return "连接游民星空接口超时（SSL 握手超时），请检查网络或代理/VPN 设置后重试；详细信息已写入 data/app.log。"
+    if "certificate_verify_failed" in low or "ssl:" in low:
+        return "连接游民星空时 SSL 证书或 TLS 握手异常，请检查系统时间或代理设置后重试；详情见 data/app.log。"
+    if "getaddrinfo failed" in low or "nameresolutionerror" in low or "temporary failure in name resolution" in low:
+        return "域名解析失败，请检查网络连接或 DNS 设置后重试；详情见 data/app.log。"
+    if "http error 403" in low:
+        return "游民星空接口拒绝访问 (403)，请稍后再试或切换网络；详情见 data/app.log。"
+    if "http error 429" in low:
+        return "请求过于频繁被限流 (429)，请等待片刻后再同步。"
+    if "http error 5" in low:
+        return "游民星空接口暂时异常 (5xx)，请稍后再试。"
+    if "connection refused" in low or "connection reset" in low or "winerror 10054" in low:
+        return "连接被远端或代理重置，请检查网络后重试；详情见 data/app.log。"
+    lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+    tail = lines[-1] if lines else "未知错误"
+    return f"{tail[:180]}（详情见 data/app.log）"
+
+
+def _get_static_cached(fp: Path, ctype: str) -> tuple[bytes, bytes, str]:
+    key = str(fp)
+    st = fp.stat()
+    sig = (st.st_mtime_ns, st.st_size)
+    with _STATIC_FILE_LOCK:
+        cached = _STATIC_FILE_CACHE.get(key)
+        if cached and cached[0] == sig and cached[4] == ctype:
+            return cached[1], cached[2], cached[3]
+    raw = fp.read_bytes()
+    ct_base = ctype.split(";", 1)[0].strip().lower()
+    compressible = any(ct_base.startswith(p) for p in _GZIP_TYPES)
+    gz = gzip.compress(raw, compresslevel=5) if (compressible and len(raw) >= _GZIP_MIN_BYTES) else b""
+    etag = f'"{hashlib.sha1(raw).hexdigest()}"'
+    with _STATIC_FILE_LOCK:
+        if len(_STATIC_FILE_CACHE) >= 64:
+            _STATIC_FILE_CACHE.pop(next(iter(_STATIC_FILE_CACHE)))
+        _STATIC_FILE_CACHE[key] = (sig, raw, gz, etag, ctype)
+    return raw, gz, etag
+
+
+def _get_index_html_cached(html_path: Path) -> tuple[bytes, bytes, str]:
+    st = html_path.stat()
+    sig = (st.st_mtime_ns, st.st_size)
+    with _INDEX_HTML_LOCK:
+        if _INDEX_HTML_CACHE["sig"] == sig:
+            return (
+                _INDEX_HTML_CACHE["raw"],  # type: ignore[return-value]
+                _INDEX_HTML_CACHE["gz"],   # type: ignore[return-value]
+                _INDEX_HTML_CACHE["etag"], # type: ignore[return-value]
+            )
+    raw = html_path.read_bytes()
+    gz = gzip.compress(raw, compresslevel=5) if len(raw) >= _GZIP_MIN_BYTES else b""
+    etag = f'"{hashlib.sha1(raw).hexdigest()}"'
+    with _INDEX_HTML_LOCK:
+        _INDEX_HTML_CACHE.update(sig=sig, raw=raw, gz=gz, etag=etag)
+    return raw, gz, etag
 DATA_DIR = Path(os.environ.get("GTA6_DATA_DIR") or (BASE_DIR / "data"))
+APP_LOG_PATH = DATA_DIR / "app.log"
 BUNDLED_DATA_DIR = BASE_DIR / "bundled_data"
 LMV_DIR = DATA_DIR / "lmv"
 Z6_DIR = LMV_DIR / "z6"
@@ -106,7 +253,8 @@ def _restore_map_from_github_backup(bg_mode: bool = False) -> bool:
                     dst.write_bytes(zf.read(info))
             tmp_zip.unlink(missing_ok=True)
             return (DATA_DIR / "landmarks.json").exists() and (LMV_DIR / "manifest.json").exists()
-        except Exception:
+        except Exception as exc:
+            _log_warn(f"backup_restore:{url}", exc)
             tmp_zip.unlink(missing_ok=True)
             continue
     return False
@@ -315,10 +463,7 @@ def _load_progress_doc() -> dict:
 
 
 def _write_progress_doc(doc: dict) -> dict:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = PROGRESS_PATH.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(PROGRESS_PATH)
+    _atomic_write_json(PROGRESS_PATH, doc)
     return doc
 
 
@@ -414,8 +559,7 @@ def _save_peer_config(peer_url: str, auto_sync: bool = True) -> dict:
     if url and not url.startswith(("http://", "https://")):
         url = "http://" + url
     cfg = {"peerUrl": url, "autoSync": bool(auto_sync)}
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    PEER_CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_json(PEER_CONFIG_PATH, cfg)
     return cfg
 
 
@@ -935,10 +1079,12 @@ def build_webgl_mesh(lod_level: int = 2, force: bool = False) -> Path:
 class MapState:
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.api_payload_bytes: bytes = b"{}"
-        self.mesh_bytes: bytes = b""
+        self.api_payload_gz: bytes = b""
+        self.api_payload_etag: str = ""
+        self.mesh_path: Path | None = None
         self.tile_size: float = 512.0
-        self.z6_cache: dict[str, bytes] = {}
+        self.z6_cache: OrderedDict[str, bytes] = OrderedDict()
+        self.z6_cache_bytes: int = 0
         self.reload()
 
     def reload(self) -> None:
@@ -984,8 +1130,6 @@ class MapState:
                     "id": lm.get("id"),
                     "name": lm.get("name") or "",
                     "cid": lm.get("landmarkCatalogId"),
-                    "cat": lm.get("landmarkCatalogName") or "",
-                    "grp": lm.get("landmarkCatalogGroupName") or "",
                     "x": lm.get("x"),
                     "y": lm.get("y"),
                     "desc": lm.get("description") or lm.get("defaultIntro") or "",
@@ -1026,19 +1170,32 @@ class MapState:
                 "landmarks": landmarks,
                 "z6Blocks": z6_blocks,
             }
-            self.api_payload_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            self.mesh_bytes = build_webgl_mesh(lod_level=2).read_bytes()
+            raw_payload = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.api_payload_gz = gzip.compress(raw_payload, compresslevel=5)
+            self.api_payload_etag = f'"{hashlib.sha1(raw_payload).hexdigest()}"'
+            self.mesh_path = build_webgl_mesh(lod_level=2)
 
     def get_z6_block(self, key: str) -> bytes | None:
-        cached = self.z6_cache.get(key)
-        if cached is not None:
-            return cached
+        with self.lock:
+            cached = self.z6_cache.get(key)
+            if cached is not None:
+                self.z6_cache.move_to_end(key)
+                return cached
         path = Z6_DIR / f"{key}.bin.gz"
         if not path.exists():
             return None
         vbytes, vcnt, _ = parse_lmv_block_to_verts(path, self.tile_size)
         data = struct.pack("<I", vcnt) + vbytes
-        self.z6_cache[key] = data
+        with self.lock:
+            prev = self.z6_cache.pop(key, None)
+            if prev is not None:
+                self.z6_cache_bytes = max(0, self.z6_cache_bytes - len(prev))
+            self.z6_cache[key] = data
+            self.z6_cache_bytes += len(data)
+            self.z6_cache.move_to_end(key)
+            while len(self.z6_cache) > Z6_CACHE_MAX_BLOCKS or self.z6_cache_bytes > Z6_CACHE_MAX_BYTES:
+                _, evicted = self.z6_cache.popitem(last=False)
+                self.z6_cache_bytes = max(0, self.z6_cache_bytes - len(evicted))
         return data
 
 
@@ -1047,13 +1204,91 @@ def make_handler(state: MapState):
         def log_message(self, fmt: str, *args) -> None:
             pass
 
-        def _send(self, content: bytes, content_type: str, status: int = HTTPStatus.OK, cache: str = "no-cache") -> None:
-            self.send_response(status)
+        def _send_file_stream(self, fp: Path | None, content_type: str, cache: str = "no-cache") -> None:
+            if fp is None or not fp.is_file():
+                self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
+                return
+            st = fp.stat()
+            etag = f'"{st.st_size:x}-{st.st_mtime_ns:x}"'
+            inm = (self.headers.get("If-None-Match") or "").strip()
+            if inm:
+                candidates = [t.strip() for t in inm.split(",")]
+                if "*" in candidates or etag in candidates or f"W/{etag}" in candidates:
+                    self.send_response(HTTPStatus.NOT_MODIFIED)
+                    self.send_header("ETag", etag)
+                    self.send_header("Cache-Control", cache)
+                    self.end_headers()
+                    return
+            self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(content)))
+            self.send_header("ETag", etag)
+            self.send_header("Content-Length", str(st.st_size))
             self.send_header("Cache-Control", cache)
             self.end_headers()
-            self.wfile.write(content)
+            with fp.open("rb") as f:
+                while True:
+                    chunk = f.read(262144)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+
+        def _require_local(self) -> bool:
+            client_ip = self.client_address[0] if self.client_address else ""
+            if _is_loopback_ip(client_ip):
+                return True
+            self._send(
+                json.dumps({"ok": False, "error": "安全限制：仅允许本机执行此操作"}, ensure_ascii=False).encode("utf-8"),
+                "application/json; charset=utf-8",
+                HTTPStatus.FORBIDDEN,
+            )
+            return False
+
+        def _send(
+            self,
+            content: bytes,
+            content_type: str,
+            status: int = HTTPStatus.OK,
+            cache: str = "no-cache",
+            *,
+            gz_content: bytes | None = None,
+            etag: str | None = None,
+        ) -> None:
+            ct_base = content_type.split(";", 1)[0].strip().lower()
+            compressible = any(ct_base.startswith(p) for p in _GZIP_TYPES)
+            tag = etag
+            if tag is None and status == HTTPStatus.OK and compressible and len(content) >= _GZIP_MIN_BYTES:
+                tag = f'"{hashlib.sha1(content).hexdigest()}"'
+            if status == HTTPStatus.OK and tag:
+                inm = (self.headers.get("If-None-Match") or "").strip()
+                if inm:
+                    candidates = [t.strip() for t in inm.split(",")]
+                    if "*" in candidates or tag in candidates or f"W/{tag}" in candidates:
+                        self.send_response(HTTPStatus.NOT_MODIFIED)
+                        self.send_header("ETag", tag)
+                        self.send_header("Cache-Control", cache)
+                        if compressible:
+                            self.send_header("Vary", "Accept-Encoding")
+                        self.end_headers()
+                        return
+            use_gzip = (
+                status == HTTPStatus.OK
+                and compressible
+                and len(content) >= _GZIP_MIN_BYTES
+                and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+            )
+            body = (gz_content if gz_content else gzip.compress(content, compresslevel=5)) if use_gzip else content
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            if tag:
+                self.send_header("ETag", tag)
+            if use_gzip:
+                self.send_header("Content-Encoding", "gzip")
+            if compressible:
+                self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(body)
 
         def do_GET(self) -> None:
             path = urlparse(self.path).path
@@ -1079,7 +1314,26 @@ def make_handler(state: MapState):
                     self._send(init_html, "text/html; charset=utf-8")
                     return
                 html_path = STATIC_DIR / "index.html"
-                self._send(html_path.read_bytes(), "text/html; charset=utf-8")
+                raw, gz, etag = _get_index_html_cached(html_path)
+                self._send(raw, "text/html; charset=utf-8", gz_content=gz, etag=etag)
+                return
+
+            if path.startswith("/static/"):
+                rel = path[len("/static/"):].strip("/")
+                if rel and ".." not in rel and "\\" not in rel:
+                    base_static = STATIC_DIR.resolve()
+                    fp = (base_static / rel).resolve()
+                    try:
+                        fp.relative_to(base_static)
+                    except ValueError:
+                        fp = None
+                    if fp is not None and fp.is_file():
+                        ctype = _STATIC_MIME.get(fp.suffix.lower())
+                        if ctype:
+                            raw, gz, etag = _get_static_cached(fp, ctype)
+                            self._send(raw, ctype, cache="no-cache", gz_content=gz or None, etag=etag)
+                            return
+                self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
                 return
 
             if path == "/manifest.json":
@@ -1122,11 +1376,40 @@ def make_handler(state: MapState):
                 return
 
             if path == "/api/data":
-                self._send(state.api_payload_bytes, "application/json; charset=utf-8")
+                tag = state.api_payload_etag or None
+                if tag:
+                    inm = (self.headers.get("If-None-Match") or "").strip()
+                    if inm:
+                        candidates = [t.strip() for t in inm.split(",")]
+                        if "*" in candidates or tag in candidates or f"W/{tag}" in candidates:
+                            self.send_response(HTTPStatus.NOT_MODIFIED)
+                            self.send_header("ETag", tag)
+                            self.send_header("Cache-Control", "no-cache")
+                            self.send_header("Vary", "Accept-Encoding")
+                            self.end_headers()
+                            return
+                gz = state.api_payload_gz
+                if not gz:
+                    self._send(b"{}", "application/json; charset=utf-8")
+                    return
+                if "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    if tag:
+                        self.send_header("ETag", tag)
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Vary", "Accept-Encoding")
+                    self.send_header("Content-Length", str(len(gz)))
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    self.wfile.write(gz)
+                else:
+                    plain = gzip.decompress(gz)
+                    self._send(plain, "application/json; charset=utf-8", etag=tag)
                 return
 
             if path == "/api/mesh":
-                self._send(state.mesh_bytes, "application/octet-stream", cache="public, max-age=3600")
+                self._send_file_stream(state.mesh_path, "application/octet-stream", cache="public, max-age=3600")
                 return
 
             if path.startswith("/api/block/"):
@@ -1178,12 +1461,16 @@ def make_handler(state: MapState):
                                 },
                             )
                             with urllib.request.urlopen(req, timeout=12) as r:
-                                raw = r.read()
-                            if len(raw) > 500:
-                                fp_local.write_bytes(raw)
+                                rtype = (r.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                                if rtype and not rtype.startswith("image/"):
+                                    raw = b""
+                                else:
+                                    raw = r.read(MAX_IMG_PROXY_BYTES + 1)
+                            if 500 < len(raw) <= MAX_IMG_PROXY_BYTES:
+                                _atomic_write_bytes(fp_local, raw)
                                 fp = fp_local
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            _log_warn(f"animal_img:{fname}", exc)
                     if fp is not None and fp.exists():
                         self._send(fp.read_bytes(), "image/jpeg", cache="public, max-age=86400")
                         return
@@ -1289,10 +1576,21 @@ def make_handler(state: MapState):
                         method="GET",
                     )
                     with urllib.request.urlopen(req, timeout=6.0) as resp:
-                        data = resp.read()
-                        ctype = resp.headers.get("Content-Type") or "image/jpeg"
+                        ctype = (resp.headers.get("Content-Type") or "").strip()
+                        ctype_base = ctype.split(";", 1)[0].strip().lower()
+                        if not ctype_base.startswith("image/"):
+                            self._send(b"", "application/octet-stream", HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+                            return
+                        data = resp.read(MAX_IMG_PROXY_BYTES + 1)
+                    if len(data) > MAX_IMG_PROXY_BYTES:
+                        self._send(b"", "application/octet-stream", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                        return
+                    if not data:
+                        self._send(b"", "application/octet-stream", HTTPStatus.BAD_GATEWAY)
+                        return
                     self._send(data, ctype, cache="public, max-age=3600")
-                except Exception:
+                except Exception as exc:
+                    _log_warn("img_proxy", exc)
                     self._send(b"", "application/octet-stream", HTTPStatus.BAD_GATEWAY)
                 return
 
@@ -1441,6 +1739,34 @@ def make_handler(state: MapState):
                     payload = guides_catalog.build_guides_payload()
                     self._send(json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 except Exception as exc:
+                    _log_warn("api_guides", exc)
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/guides/export":
+                try:
+                    if str(BASE_DIR) not in sys.path:
+                        sys.path.insert(0, str(BASE_DIR))
+                    import guides_catalog
+                    guides_catalog.DATA_DIR = DATA_DIR
+                    qs = parse_qs(urlparse(self.path).query)
+                    gid = (qs.get("id") or [""])[0].strip() or None
+                    data = guides_catalog.export_guides_json(gid)
+                    raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+                    fname = f"{gid}.json" if gid else "custom_guides.json"
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(raw)
+                except KeyError as exc:
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.NOT_FOUND)
+                except Exception as exc:
+                    _log_warn("api_guides_export", exc)
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
@@ -1635,6 +1961,8 @@ def make_handler(state: MapState):
                 return
 
             if path == "/api/saves/delete":
+                if not self._require_local():
+                    return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8")) if length > 0 else {}
@@ -1652,6 +1980,8 @@ def make_handler(state: MapState):
                 return
 
             if path == "/api/saves/parse":
+                if not self._require_local():
+                    return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     body = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8"))
@@ -1668,6 +1998,8 @@ def make_handler(state: MapState):
                 return
 
             if path == "/api/saves/upload":
+                if not self._require_local():
+                    return
                 try:
                     qs = parse_qs(urlparse(self.path).query)
                     fname = (qs.get("filename") or ["uploaded_save.asav"])[0]
@@ -1837,7 +2169,9 @@ def make_handler(state: MapState):
                             timeout=120,
                         )
                         if proc.returncode != 0:
-                            err = json.dumps({"ok": False, "error": proc.stderr or proc.stdout}, ensure_ascii=False).encode("utf-8")
+                            raw_err = (proc.stderr or proc.stdout or "").strip()
+                            _log_warn("api_sync_subprocess", raw_err)
+                            err = json.dumps({"ok": False, "error": _friendly_sync_error(raw_err)}, ensure_ascii=False).encode("utf-8")
                             self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
                             return
 
@@ -1880,10 +2214,10 @@ def make_handler(state: MapState):
                             for idx, it in enumerate(t_items):
                                 if idx < len(gs_list) and gs_list[idx].get("earnedRate"):
                                     it["earnedRate"] = gs_list[idx]["earnedRate"]
-                            SAVE_REPORT_PATH.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+                            _atomic_write_json(SAVE_REPORT_PATH, rep)
                             trophies_refreshed = True
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        _log_warn("trophies_refresh", exc)
 
                     state.reload()
                     resp_obj = {
@@ -1896,7 +2230,8 @@ def make_handler(state: MapState):
                     }
                     self._send(json.dumps(resp_obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 except Exception as exc:
-                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    _log_warn("api_sync", exc)
+                    err = json.dumps({"ok": False, "error": _friendly_sync_error(str(exc))}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
             if path == "/api/hq-retry":
@@ -1906,6 +2241,8 @@ def make_handler(state: MapState):
                 return
 
             if path == "/api/update/download":
+                if not self._require_local():
+                    return
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
@@ -1932,6 +2269,8 @@ def make_handler(state: MapState):
                 return
 
             if path == "/api/update/apply":
+                if not self._require_local():
+                    return
                 try:
                     fp_str = str(UPDATE_STATUS.get("filePath") or "")
                     fp = Path(fp_str) if fp_str else None
@@ -1953,8 +2292,66 @@ def make_handler(state: MapState):
                     threading.Timer(0.6, lambda: os._exit(0)).start()
                 except Exception as exc:
                     UPDATE_STATUS.update(state="error", message="自动安装失败", error=str(exc))
+                    _log_warn("update_apply", exc)
                     err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
                     self._send(err, "application/json; charset=utf-8", HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/guides/import":
+                if not self._require_local():
+                    return
+                try:
+                    if str(BASE_DIR) not in sys.path:
+                        sys.path.insert(0, str(BASE_DIR))
+                    import guides_catalog
+                    guides_catalog.DATA_DIR = DATA_DIR
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length <= 0 or length > 2 * 1024 * 1024:
+                        raise ValueError("JSON 文件大小无效（须小于 2 MB）")
+                    body = json.loads(self.rfile.read(length).decode("utf-8"))
+                    imported = guides_catalog.import_custom_guides(body)
+                    payload = guides_catalog.build_guides_payload()
+                    self._send(
+                        json.dumps({
+                            "ok": True,
+                            "importedCount": len(imported),
+                            "importedIds": [g["id"] for g in imported],
+                            "guides": payload["guides"],
+                            "customCount": payload["customCount"],
+                        }, ensure_ascii=False).encode("utf-8"),
+                        "application/json; charset=utf-8",
+                    )
+                except Exception as exc:
+                    _log_warn("api_guides_import", exc)
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/guides/delete":
+                if not self._require_local():
+                    return
+                try:
+                    if str(BASE_DIR) not in sys.path:
+                        sys.path.insert(0, str(BASE_DIR))
+                    import guides_catalog
+                    guides_catalog.DATA_DIR = DATA_DIR
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                    gid = str(body.get("id") or "").strip()
+                    ok = guides_catalog.delete_custom_guide(gid)
+                    if not ok:
+                        err = json.dumps({"ok": False, "error": "仅支持删除已导入的自定义攻略"}, ensure_ascii=False).encode("utf-8")
+                        self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
+                        return
+                    payload = guides_catalog.build_guides_payload()
+                    self._send(
+                        json.dumps({"ok": True, "deletedId": gid, "guides": payload["guides"], "customCount": payload["customCount"]}, ensure_ascii=False).encode("utf-8"),
+                        "application/json; charset=utf-8",
+                    )
+                except Exception as exc:
+                    _log_warn("api_guides_delete", exc)
+                    err = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                    self._send(err, "application/json; charset=utf-8", HTTPStatus.BAD_REQUEST)
                 return
 
             self._send(b"Not Found", "text/plain", HTTPStatus.NOT_FOUND)
@@ -2121,10 +2518,12 @@ def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = T
     SERVER_PORT = port
     state = MapState.__new__(MapState)
     state.lock = threading.Lock()
-    state.api_payload_bytes = b"{}"
-    state.mesh_bytes = b""
+    state.api_payload_gz = b""
+    state.api_payload_etag = ""
+    state.mesh_path = None
     state.tile_size = 512.0
-    state.z6_cache = {}
+    state.z6_cache = OrderedDict()
+    state.z6_cache_bytes = 0
 
     # 必须先绑定端口，再在后台线程加载/初始化地图缓存，避免手机端构建 mesh 阻塞端口导致一直卡开屏页
     INIT_STATUS.update(ready=False, stage="starting", message="正在加载本地地图缓存，即将进入地图...", error=None)

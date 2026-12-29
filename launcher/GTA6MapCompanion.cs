@@ -166,6 +166,7 @@ namespace GTA6MapCompanion
         private Rectangle _miniBounds = Rectangle.Empty;
         private Point _iconLocation = Point.Empty;
         private string _viewMode = "normal"; // "normal" | "minimap" | "icon"
+        private bool _isWindowActive = true;
         private System.Windows.Forms.Timer _animTimer;
         private Rectangle _animStart;
         private Rectangle _animTarget;
@@ -216,6 +217,9 @@ namespace GTA6MapCompanion
             Controls.Add(_splashLabel);
 
             Shown += OnWindowShown;
+            Activated += (s, e) => { _isWindowActive = true; UpdateWebViewMemoryLevel(); };
+            Deactivate += (s, e) => { _isWindowActive = false; UpdateWebViewMemoryLevel(); };
+            Resize += (s, e) => UpdateWebViewMemoryLevel();
             FormClosing += (s, e) => StopServer();
         }
 
@@ -263,8 +267,13 @@ namespace GTA6MapCompanion
                 DefaultBackgroundColor = Color.FromArgb(20, 22, 26),
             };
 
-            var env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+            const string extraArgs =
+                "--disable-features=Translate,msWebOOUI,msPdfOOUI,MediaRouter,OptimizationHints " +
+                "--disable-extensions --disable-component-update --disable-background-networking";
+            var envOptions = new CoreWebView2EnvironmentOptions(extraArgs);
+            var env = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOptions);
             await _webView.EnsureCoreWebView2Async(env);
+            UpdateWebViewMemoryLevel();
 
             var settings = _webView.CoreWebView2.Settings;
             settings.IsStatusBarEnabled = false;
@@ -417,6 +426,26 @@ namespace GTA6MapCompanion
             _animTimer.Start();
         }
 
+        private void UpdateWebViewMemoryLevel()
+        {
+            try
+            {
+                if (_webView == null || _webView.CoreWebView2 == null) return;
+                bool shouldLow =
+                    WindowState == FormWindowState.Minimized ||
+                    !_isWindowActive ||
+                    _viewMode == "icon";
+                var target = shouldLow
+                    ? CoreWebView2MemoryUsageTargetLevel.Low
+                    : CoreWebView2MemoryUsageTargetLevel.Normal;
+                if (_webView.CoreWebView2.MemoryUsageTargetLevel != target)
+                {
+                    _webView.CoreWebView2.MemoryUsageTargetLevel = target;
+                }
+            }
+            catch { }
+        }
+
         private void SwitchViewMode(string targetMode)
         {
             if (_viewMode == targetMode) return;
@@ -440,6 +469,7 @@ namespace GTA6MapCompanion
             }
 
             _viewMode = targetMode;
+            UpdateWebViewMemoryLevel();
             var wa = Screen.FromControl(this).WorkingArea;
 
             if (targetMode == "minimap")

@@ -568,24 +568,8 @@ PROTECTION_CN: dict[str, str] = {
 
 
 def _translate_standout_name(raw_name: str) -> str:
-    """将常见出众/绝版载具英文名优雅转为中文参考名。"""
+    """将常见出众/绝版载具英文名统一委托给官中词典转译。"""
     s = str(raw_name or "").strip()
-    known = {
-        "Smuggler Caracara": "走私者卡拉卡拉",
-        "Hornet Growler": "大黄蜂咆哮者",
-        "Purple Drank Emerus": "紫醉艾梅鲁斯",
-        "Royal Ruby Emerus": "皇家红宝石艾梅鲁斯",
-        "Black Widow Emerus": "黑寡妇艾梅鲁斯",
-        "Yago's Elegy": "亚戈的挽歌",
-        "Sal's Chino": "萨尔的奇诺",
-        "Cherry Bomb Chino": "樱桃炸弹奇诺",
-        "Vanessa's Growler": "凡妮莎的咆哮者",
-        "Red Hot Hustler": "赤热风流",
-        "DriveShaft Hustler": "传动轴风流",
-        "Chameleon Elegy": "变色龙挽歌",
-    }
-    if s in known:
-        return known[s]
     return compendium_i18n.translate_vehicle(s)
 
 

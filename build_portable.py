@@ -203,7 +203,7 @@ def main() -> None:
                 except OSError:
                     pass
         try:
-            shutil.copy2(APP_SUBDIR / "static" / "index.html", live_app / "static" / "index.html")
+            shutil.copytree(APP_SUBDIR / "static", live_app / "static", dirs_exist_ok=True)
         except OSError:
             pass
         if (APP_SUBDIR / "bundled_data").exists():

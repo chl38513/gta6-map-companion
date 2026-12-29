@@ -7,11 +7,16 @@ GTA 6 交互式图文攻略与地图路线目录
 from __future__ import annotations
 
 import json
+import re
+import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
+_CUSTOM_GUIDES_LOCK = threading.Lock()
+_SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 GUIDES: list[dict[str, Any]] = [
     {
@@ -2537,6 +2542,165 @@ GUIDES: list[dict[str, Any]] = [
 ]
 
 
+def _custom_guides_path() -> Path:
+    return DATA_DIR / "custom_guides.json"
+
+
+def _builtin_guide_ids() -> set[str]:
+    return {str(g["id"]) for g in GUIDES if g.get("id")}
+
+
+def load_custom_guides() -> list[dict[str, Any]]:
+    p = _custom_guides_path()
+    if not p.exists():
+        return []
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            return [g for g in raw if isinstance(g, dict) and g.get("id") and g.get("title")]
+        if isinstance(raw, dict) and isinstance(raw.get("guides"), list):
+            return [g for g in raw["guides"] if isinstance(g, dict) and g.get("id") and g.get("title")]
+    except Exception:
+        return []
+    return []
+
+
+def _write_custom_guides(guides: list[dict[str, Any]]) -> None:
+    p = _custom_guides_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(json.dumps({"guides": guides}, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(p)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def validate_and_normalize_guide(raw: dict[str, Any]) -> dict[str, Any]:
+    """校验并规范化用户导入的自定义攻略 JSON，防止非法字段或与内置 ID 冲突。"""
+    if not isinstance(raw, dict):
+        raise ValueError("攻略数据必须是 JSON 对象")
+    title = str(raw.get("title") or "").strip()
+    if not title:
+        raise ValueError("缺少攻略标题 (title)")
+
+    raw_steps = raw.get("steps")
+    if not isinstance(raw_steps, list) or not raw_steps:
+        raise ValueError(f"攻略「{title}」缺少有效的步骤列表 (steps)")
+
+    steps_norm: list[dict[str, Any]] = []
+    for idx, st in enumerate(raw_steps, start=1):
+        if not isinstance(st, dict):
+            raise ValueError(f"攻略「{title}」第 {idx} 步必须是对象")
+        lid_raw = st.get("landmarkId")
+        lid: int | None = None
+        if lid_raw is not None and str(lid_raw).strip() != "":
+            try:
+                lid = int(lid_raw)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"攻略「{title}」第 {idx} 步 landmarkId 无效: {lid_raw!r}") from exc
+        x_raw, y_raw = st.get("x"), st.get("y")
+        x = float(x_raw) if x_raw is not None and str(x_raw).strip() != "" else None
+        y = float(y_raw) if y_raw is not None and str(y_raw).strip() != "" else None
+        if lid is None and (x is None or y is None):
+            raise ValueError(f"攻略「{title}」第 {idx} 步必须提供 landmarkId 或坐标 (x, y)")
+        order_raw = st.get("order")
+        try:
+            order = int(order_raw) if order_raw is not None else idx
+        except (TypeError, ValueError):
+            order = idx
+        st_out: dict[str, Any] = {
+            "order": order,
+            "title": str(st.get("title") or f"步骤 {order}").strip(),
+            "landmarkId": lid,
+            "summary": str(st.get("summary") or "").strip(),
+            "tip": str(st.get("tip") or "").strip(),
+            "optional": bool(st.get("optional")),
+        }
+        if x is not None:
+            st_out["x"] = x
+        if y is not None:
+            st_out["y"] = y
+        steps_norm.append(st_out)
+
+    builtins = _builtin_guide_ids()
+    raw_id = str(raw.get("id") or "").strip()
+    if raw_id and _SAFE_ID_RE.match(raw_id) and raw_id not in builtins:
+        gid = raw_id if raw_id.startswith("custom_") else f"custom_{raw_id}"
+    else:
+        gid = f"custom_{uuid.uuid4().hex[:10]}"
+
+    src_url = str(raw.get("sourceUrl") or "").strip()
+    if src_url and not src_url.startswith(("http://", "https://")):
+        src_url = ""
+
+    return {
+        "id": gid,
+        "title": title[:120],
+        "subtitle": str(raw.get("subtitle") or "").strip()[:160],
+        "category": str(raw.get("category") or "自定义攻略").strip()[:40],
+        "chapter": str(raw.get("chapter") or "").strip()[:40],
+        "sourceName": str(raw.get("sourceName") or "本地导入").strip()[:40],
+        "sourceUrl": src_url,
+        "prerequisite": str(raw.get("prerequisite") or "").strip()[:400],
+        "warning": str(raw.get("warning") or "").strip()[:600],
+        "ordered": bool(raw.get("ordered", True)),
+        "steps": steps_norm,
+    }
+
+
+def import_custom_guides(payload: Any) -> list[dict[str, Any]]:
+    """导入单篇或多篇自定义攻略 JSON（同 ID 自动覆盖更新）。"""
+    if isinstance(payload, list):
+        candidates = payload
+    elif isinstance(payload, dict) and isinstance(payload.get("guides"), list):
+        candidates = payload["guides"]
+    elif isinstance(payload, dict) and isinstance(payload.get("guide"), dict):
+        candidates = [payload["guide"]]
+    elif isinstance(payload, dict):
+        candidates = [payload]
+    else:
+        raise ValueError("不支持的 JSON 格式，请提供攻略对象或 {guides: [...]} 数组")
+
+    if not candidates:
+        raise ValueError("导入列表为空")
+    normalized = [validate_and_normalize_guide(item) for item in candidates]
+    with _CUSTOM_GUIDES_LOCK:
+        existing = load_custom_guides()
+        by_id = {str(g["id"]): g for g in existing}
+        for g in normalized:
+            by_id[g["id"]] = g
+        _write_custom_guides(list(by_id.values()))
+    return normalized
+
+
+def delete_custom_guide(guide_id: str) -> bool:
+    gid = str(guide_id or "").strip()
+    if not gid or gid in _builtin_guide_ids():
+        return False
+    with _CUSTOM_GUIDES_LOCK:
+        existing = load_custom_guides()
+        kept = [g for g in existing if str(g.get("id")) != gid]
+        if len(kept) == len(existing):
+            return False
+        _write_custom_guides(kept)
+    return True
+
+
+def export_guides_json(guide_id: str | None = None) -> dict[str, Any]:
+    gid = str(guide_id or "").strip()
+    if gid:
+        for g in load_custom_guides():
+            if str(g.get("id")) == gid:
+                return g
+        for g in GUIDES:
+            if str(g.get("id")) == gid:
+                return g
+        raise KeyError(f"未找到攻略: {gid}")
+    return {"guides": load_custom_guides()}
+
+
 def build_guides_payload() -> dict[str, Any]:
     lm_path = DATA_DIR / "landmarks.json"
     lms_by_id: dict[int, dict[str, Any]] = {}
@@ -2549,8 +2713,11 @@ def build_guides_payload() -> dict[str, Any]:
         except Exception:
             pass
 
+    custom_list = load_custom_guides()
+    combined: list[tuple[dict[str, Any], bool]] = [(g, False) for g in GUIDES] + [(g, True) for g in custom_list]
+
     out_guides: list[dict[str, Any]] = []
-    for g in GUIDES:
+    for g, is_custom in combined:
         steps_out: list[dict[str, Any]] = []
         for st in g.get("steps") or []:
             lid = st.get("landmarkId")
@@ -2589,7 +2756,8 @@ def build_guides_payload() -> dict[str, Any]:
             "prerequisite": g.get("prerequisite") or "",
             "warning": g.get("warning") or "",
             "ordered": bool(g.get("ordered", True)),
+            "isCustom": is_custom,
             "steps": steps_out,
         })
 
-    return {"ok": True, "guides": out_guides}
+    return {"ok": True, "guides": out_guides, "customCount": len(custom_list)}

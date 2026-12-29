@@ -6,6 +6,10 @@ saves/
 **/keys.json
 data/progress.json
 data/save_report.json
+data/save_history.json
+data/custom_guides.json
+data/app.log
+data/app.log.*
 
 # 运行时拉取/渲染的大型缓存资源（可通过 sync_data.py / download_hq.py / download_trophies.py 重新生成）
 data/lmv/

@@ -12,8 +12,10 @@ import gzip
 import json
 import math
 import os
+import ssl
 import struct
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -38,18 +40,51 @@ HEADERS = {
 }
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _is_retryable_net_error(exc: BaseException) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in (408, 429, 500, 502, 503, 504)
+    return isinstance(exc, (TimeoutError, urllib.error.URLError, ssl.SSLError, ConnectionError, OSError))
+
+
+def _urlopen_with_retry(req: urllib.request.Request, timeout: int, retries: int = 3) -> bytes:
+    last_exc: BaseException | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except Exception as exc:
+            last_exc = exc
+            if attempt >= retries or not _is_retryable_net_error(exc):
+                break
+            wait = min(4.0, 1.0 * attempt)
+            print(f"      网络波动 ({exc})，{wait:.0f}s 后重试 ({attempt + 1}/{retries})...")
+            time.sleep(wait)
+    assert last_exc is not None
+    raise last_exc
+
+
 def _http_post_json(url: str, body: dict[str, Any], timeout: int = 30) -> dict[str, Any]:
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=HEADERS, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    raw = _urlopen_with_retry(req, timeout=timeout, retries=3)
+    return json.loads(raw.decode("utf-8"))
 
 
 def _http_get_bytes(url: str, timeout: int = 30) -> bytes:
     get_headers = {"User-Agent": HEADERS["User-Agent"], "Referer": HEADERS["Referer"]}
     req = urllib.request.Request(url, headers=get_headers, method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+    return _urlopen_with_retry(req, timeout=timeout, retries=3)
 
 
 def sync_map_info() -> dict[str, Any]:
@@ -60,7 +95,7 @@ def sync_map_info() -> dict[str, Any]:
     map_info = payload["map"]
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     out = DATA_DIR / "map_info.json"
-    out.write_text(json.dumps(map_info, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_text(out, json.dumps(map_info, ensure_ascii=False, indent=2))
     areas = map_info.get("gameMapAreas") or []
     groups = map_info.get("landmarkCatalogGroups") or []
     heats = map_info.get("heatCatalogs") or []
@@ -109,7 +144,8 @@ def sync_landmarks(map_info: dict[str, Any]) -> list[dict[str, Any]]:
             lm.setdefault("landmarkCatalogGroupName", gname)
 
     out = DATA_DIR / "landmarks.json"
-    out.write_text(
+    _atomic_write_text(
+        out,
         json.dumps(
             {
                 "mapId": MAP_ID,
@@ -119,7 +155,6 @@ def sync_landmarks(map_info: dict[str, Any]) -> list[dict[str, Any]]:
             },
             ensure_ascii=False,
         ),
-        encoding="utf-8",
     )
     print(f"      已保存 {out.name}: 共 {len(landmarks)} 个点位 ({time.time() - t0:.1f}s)")
     return landmarks
