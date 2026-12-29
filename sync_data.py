@@ -323,6 +323,40 @@ def render_basemap(manifest: dict[str, Any], block_paths: list[Path], scale: flo
     return out_png
 
 
+def sync_missing_icons(map_info: dict[str, Any]) -> int:
+    """自动补齐游民星空新增分类的图标到本地 data/icons/（支持 png/webp/jpg）。"""
+    icon_dir = DATA_DIR / "icons"
+    icon_dir.mkdir(parents=True, exist_ok=True)
+    fetched = 0
+    seen: set[int] = set()
+    for src in (map_info.get("landmarkCatalogGroups") or []) + (map_info.get("heatCatalogs") or []):
+        for c in (src.get("landmarkCatalogs") or []):
+            cid = c.get("id")
+            if cid is None or int(cid) in seen:
+                continue
+            seen.add(int(cid))
+            fp = icon_dir / f"{int(cid)}.png"
+            if fp.exists() and fp.stat().st_size > 0:
+                continue
+            url = str(c.get("iconUrl") or "").strip()
+            if url.startswith("//"):
+                url = "https:" + url
+            if not url.startswith(("https://", "http://")):
+                continue
+            try:
+                raw = _http_get_bytes(url, timeout=12)
+                if 0 < len(raw) <= 2 * 1024 * 1024:
+                    tmp = fp.with_name(f".{fp.name}.{os.getpid()}.tmp")
+                    tmp.write_bytes(raw)
+                    tmp.replace(fp)
+                    fetched += 1
+            except Exception as exc:
+                print(f"      图标下载失败 ({cid} {c.get('name')}): {exc}")
+    if fetched:
+        print(f"      已自动补齐 {fetched} 个新增分类图标")
+    return fetched
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="同步游民星空 GTA 6 地图点位与离线底图")
     parser.add_argument("--lod", type=int, default=2, choices=[1, 2, 3], help="矢量底图精细度 (1=快/24万面, 2=推荐/46万面, 3=精细/75万面)")
@@ -334,6 +368,7 @@ def main() -> None:
     if not args.render_only:
         map_info = sync_map_info()
         sync_landmarks(map_info)
+        sync_missing_icons(map_info)
 
     if not args.landmarks_only:
         if args.render_only and (LMV_DIR / "manifest.json").exists():

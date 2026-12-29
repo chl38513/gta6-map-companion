@@ -30,7 +30,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "v1.4.0"
+APP_VERSION = "v1.4.1"
 GITHUB_REPO = "chl38513/gta6-map-companion"
 ASSETS_BACKUP_TAG = "assets-backup"
 LMV_BACKUP_FILENAME = "gta6-map-lmv-backup.zip"
@@ -326,6 +326,18 @@ DISCOVERY_MAGIC = b"GTA6_MAP_DISCOVER_V1"
 _LANDMARK_MEDIA_CACHE: dict[int, list[dict[str, str]]] = {}
 _LANDMARK_MEDIA_LOCK = threading.Lock()
 _GARAGE_AUDIT_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def _detect_image_mime(data: bytes) -> str:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    return "image/png"
 
 
 def _normalize_gamersky_img_url(raw_url: str) -> str:
@@ -1085,6 +1097,7 @@ class MapState:
         self.tile_size: float = 512.0
         self.z6_cache: OrderedDict[str, bytes] = OrderedDict()
         self.z6_cache_bytes: int = 0
+        self.cat_icon_urls: dict[int, str] = {}
         self.reload()
 
     def reload(self) -> None:
@@ -1171,6 +1184,14 @@ class MapState:
                 "z6Blocks": z6_blocks,
             }
             raw_payload = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            icon_urls: dict[int, str] = {}
+            for src_g in (map_info.get("landmarkCatalogGroups") or []) + (map_info.get("heatCatalogs") or []):
+                for c in (src_g.get("landmarkCatalogs") or []):
+                    cid_val = c.get("id")
+                    u_norm = _normalize_gamersky_img_url(c.get("iconUrl") or "")
+                    if cid_val is not None and u_norm:
+                        icon_urls[int(cid_val)] = u_norm
+            self.cat_icon_urls = icon_urls
             self.api_payload_gz = gzip.compress(raw_payload, compresslevel=5)
             self.api_payload_etag = f'"{hashlib.sha1(raw_payload).hexdigest()}"'
             self.mesh_path = build_webgl_mesh(lod_level=2)
@@ -1425,9 +1446,32 @@ def make_handler(state: MapState):
             if path.startswith("/api/icon/"):
                 fname = path[len("/api/icon/"):].strip("/")
                 if fname.endswith(".png") and fname[:-4].isdigit():
+                    cid_int = int(fname[:-4])
                     fp = _resolve_asset(f"icons/{fname}")
-                    if fp is not None:
-                        self._send(fp.read_bytes(), "image/png", cache="public, max-age=86400")
+                    if fp is None:
+                        icon_url = (getattr(state, "cat_icon_urls", {}) or {}).get(cid_int) or ""
+                        if icon_url:
+                            try:
+                                req = urllib.request.Request(
+                                    icon_url,
+                                    headers={
+                                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                                        "Referer": "https://www.gamersky.com/tools/map/gta6/",
+                                    },
+                                )
+                                with urllib.request.urlopen(req, timeout=6.0) as r:
+                                    ctype = (r.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                                    if not ctype or ctype.startswith("image/"):
+                                        raw_ico = r.read(2 * 1024 * 1024 + 1)
+                                        if 0 < len(raw_ico) <= 2 * 1024 * 1024:
+                                            fp_local = DATA_DIR / "icons" / fname
+                                            _atomic_write_bytes(fp_local, raw_ico)
+                                            fp = fp_local
+                            except Exception as exc:
+                                _log_warn(f"cat_icon:{fname}", exc)
+                    if fp is not None and fp.exists():
+                        data_ico = fp.read_bytes()
+                        self._send(data_ico, _detect_image_mime(data_ico), cache="public, max-age=86400")
                         return
                 self._send(b"", "image/png", HTTPStatus.NOT_FOUND)
                 return
@@ -2524,6 +2568,7 @@ def start_server(host: str = "0.0.0.0", port: int = 8765, open_browser: bool = T
     state.tile_size = 512.0
     state.z6_cache = OrderedDict()
     state.z6_cache_bytes = 0
+    state.cat_icon_urls = {}
 
     # 必须先绑定端口，再在后台线程加载/初始化地图缓存，避免手机端构建 mesh 阻塞端口导致一直卡开屏页
     INIT_STATUS.update(ready=False, stage="starting", message="正在加载本地地图缓存，即将进入地图...", error=None)

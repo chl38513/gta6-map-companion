@@ -358,6 +358,26 @@ class CoreTests(unittest.TestCase):
         self.assertNotIn('"cat": lm.get("landmarkCatalogName")', app_txt)
         self.assertNotIn('"grp": lm.get("landmarkCatalogGroupName")', app_txt)
 
+    def test_cat_icon_auto_fetch_and_mime_detection(self) -> None:
+        webp_bytes = b"RIFF\x20\x00\x00\x00WEBPVP8 " + b"\x00" * 32
+        self.assertEqual(map_app._detect_image_mime(webp_bytes), "image/webp")
+        self.assertEqual(map_app._detect_image_mime(b"\x89PNG\r\n\x1a\n1234"), "image/png")
+        with tempfile.TemporaryDirectory() as td:
+            old_data = map_app.DATA_DIR
+            map_app.DATA_DIR = Path(td)
+            self.state.cat_icon_urls = {10451: "https://img1b.gamersky.com/new/recommend/2026/12/28/origin_6624212_9737642.webp"}
+            try:
+                with patch.object(map_app, "_resolve_asset", return_value=None), \
+                     patch.object(map_app.urllib.request, "urlopen", return_value=_FakeResp(webp_bytes, "image/webp")):
+                    h = _make_handler(self.state, path="/api/icon/10451.png")
+                    h.do_GET()
+                self.assertEqual(h.sent_status, 200)
+                self.assertEqual(h.sent_headers.get("Content-Type"), "image/webp")
+                self.assertEqual(h.wfile.getvalue(), webp_bytes)
+                self.assertTrue((Path(td) / "icons" / "10451.png").exists())
+            finally:
+                map_app.DATA_DIR = old_data
+
 
 if __name__ == "__main__":
     unittest.main()

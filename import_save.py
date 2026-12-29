@@ -832,6 +832,8 @@ def _extract_garage_deep(jsav: bytes, v_pics: dict[str, str]) -> tuple[list[dict
 
         if tracker_kind_cn:
             risks.append(f"带{tracker_kind_cn} · 改装受限")
+        if bool(v.get("crashWarn")) or model in {"marshall", "pulsebike", "riot", "yougaxl"} or (is_police and model in {"sovereign107", "riot", "aleutian"}):
+            risks.append("上游预警：召唤/开出车库可能崩溃（建议先备份存档）")
         if is_tagged:
             risks.append("红标 / 未登记（可能无法改装或易丢失）")
         elif is_pool_only:
