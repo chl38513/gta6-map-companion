@@ -143,7 +143,15 @@ def main() -> None:
     shutil.copytree(SG_ROOT / "engine", v_sg / "engine", ignore=_ignore_pycache)
     if (SG_ROOT / "vendor" / "poc").exists():
         shutil.copytree(SG_ROOT / "vendor" / "poc", v_sg / "vendor" / "poc", ignore=_ignore_pycache)
-    shutil.copytree(SG_ROOT / "ui" / "art", v_sg / "ui" / "art", ignore=_ignore_pycache)
+    # 仅打包地图/图鉴/存档真正用到的 ui/art 根目录与 vehicles/weapons/standouts，排除 map builder 的 makeup/props/plates/maps（省 ~12.4 MB）
+    art_src = SG_ROOT / "ui" / "art"
+    art_dst = v_sg / "ui" / "art"
+    art_dst.mkdir(parents=True, exist_ok=True)
+    for item in art_src.iterdir():
+        if item.is_file():
+            shutil.copy2(item, art_dst / item.name)
+        elif item.is_dir() and item.name in ("vehicles", "weapons", "standouts"):
+            shutil.copytree(item, art_dst / item.name, ignore=_ignore_pycache)
     for doc in ("LICENSE", "NOTICE", "CREDITS.md"):
         if (SG_ROOT / doc).exists():
             shutil.copy2(SG_ROOT / doc, v_sg / doc)

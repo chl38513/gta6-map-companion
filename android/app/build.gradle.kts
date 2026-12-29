@@ -52,7 +52,16 @@ val syncPythonSources by tasks.registering {
             File(sgSrc, "engine").copyRecursively(File(sgDst, "engine"), overwrite = true)
             val artSrc = File(sgSrc, "ui/art")
             if (artSrc.exists()) {
-                artSrc.copyRecursively(File(sgDst, "ui/art"), overwrite = true)
+                val artDst = File(sgDst, "ui/art")
+                artDst.mkdirs()
+                val keepDirs = setOf("vehicles", "weapons", "standouts")
+                artSrc.listFiles()?.forEach { f ->
+                    if (f.isFile) {
+                        f.copyTo(File(artDst, f.name), overwrite = true)
+                    } else if (f.isDirectory && f.name in keepDirs) {
+                        f.copyRecursively(File(artDst, f.name), overwrite = true)
+                    }
+                }
             }
             for (doc in listOf("LICENSE", "NOTICE", "CREDITS.md")) {
                 val df = File(sgSrc, doc)
